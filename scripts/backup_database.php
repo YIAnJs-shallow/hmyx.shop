@@ -12,9 +12,13 @@ try {
         $table=array_values($row)[0]; $name='`'.str_replace('`','``',$table).'`';
         $ddl=one('SHOW CREATE TABLE '.$name)['Create Table'];
         fwrite($file,'DROP TABLE IF EXISTS '.$name.";\n".$ddl.";\n");
-        foreach(rows('SELECT * FROM '.$name) as $record) {
+        // 计算列由数据库在恢复时生成，不能显式写入；普通列/自增列仍按原顺序完整备份
+        $columns=rows("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND GENERATION_EXPRESSION='' ORDER BY ORDINAL_POSITION",[$table]);
+        $columnSql=implode(',',array_map(function($column){return '`'.str_replace('`','``',$column['COLUMN_NAME']).'`';},$columns));
+        if($columnSql==='') throw new RuntimeException('No backupable columns in '.$table);
+        foreach(rows('SELECT '.$columnSql.' FROM '.$name) as $record) {
             $values=[]; foreach($record as $value) $values[]=$value===null?'NULL':"'".$conn->real_escape_string($value)."'";
-            fwrite($file,'INSERT INTO '.$name.' VALUES('.implode(',',$values).");\n");
+            fwrite($file,'INSERT INTO '.$name.' ('.$columnSql.') VALUES('.implode(',',$values).");\n");
         }
     }
     $conn->commit(); fwrite($file,"SET FOREIGN_KEY_CHECKS=1;\n"); fclose($file);

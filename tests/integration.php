@@ -1742,4 +1742,29 @@ putenv('AI_PICK_GENERATE_OVERRIDE');
 // 12) 首页入口链接落点
 $aiIdx = file_get_contents(__DIR__.'/../index.php');
 check(strpos($aiIdx, 'ai_pick.php') !== false && strpos($aiIdx, '✨ AI 帮我挑') !== false, 'homepage search bar links to ai pick entry');
+// ===== 数据库备份真实恢复：生成列不显式写入，恢复后由 MySQL 重算 =====
+$backupPath=sys_get_temp_dir().'/hm_backup_'.bin2hex(random_bytes(6)).'.sql';
+putenv('DB_NAME='.$testDb);
+$backupOut=shell_exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg(realpath(__DIR__.'/../scripts/backup_database.php')).' '.escapeshellarg($backupPath));
+putenv('DB_NAME');
+check(is_string($backupOut) && strpos($backupOut,'Database backup saved.')!==false && is_file($backupPath) && filesize($backupPath)>0,'database backup script writes a nonempty restorable snapshot');
+$expectedTables=(int)one("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()")['n'];
+$expectedAddresses=(int)one('SELECT COUNT(*) AS n FROM user_addresses')['n'];
+$restoreDb=$testDb.'_restore';
+query("CREATE DATABASE `$restoreDb` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+$conn->select_db($restoreDb);
+$backupSql=file_get_contents($backupPath);
+if(!$conn->multi_query($backupSql)) throw new RuntimeException('Restored backup failed to start: '.$conn->error);
+do {
+    if($result=$conn->store_result()) $result->free();
+    if(!$conn->more_results()) break;
+    if(!$conn->next_result()) throw new RuntimeException('Restored backup statement failed: '.$conn->error);
+} while(true);
+$restoredTables=(int)one("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()")['n'];
+$restoredAddresses=(int)one('SELECT COUNT(*) AS n FROM user_addresses')['n'];
+$restoredSuper=one("SELECT is_super,super_flag FROM admin_users WHERE username='qa_super'");
+check($restoredTables===$expectedTables && $restoredAddresses===$expectedAddresses,'restored backup preserves table and address counts');
+check($restoredSuper && (int)$restoredSuper['is_super']===1 && (int)$restoredSuper['super_flag']===1,'restored backup recomputes generated super_flag correctly');
+$conn->select_db($testDb);
+unlink($backupPath);
 echo "$assertions integration assertions passed. Test database: $testDb\n";
