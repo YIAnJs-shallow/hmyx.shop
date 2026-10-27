@@ -6,6 +6,15 @@
 
 ## 当前优先级（P0 → P2）
 
+### 进行中：正式库村级自提点迁移（2026-10-27，用户已批准完整方案）
+
+- **现状**：my_web_db / MySQL 8.0.30，addr_type/pickup_point=0/2，地址 5 行，全库约 1.63MB，全部 InnoDB。
+- **安全口径**：先在 Web 根外私有 backups 目录创建不覆盖的一致性快照，再恢复至独立 shop_restore_verify 数据库核对表/行数；演练不过禁止正式 migrate。备份内容不打印、不入库，产物保留不自动删除。
+- **执行**：恢复通过后运行统一 scripts/migrate.php（幂等），新增 addr_type(home/pickup 默认 home) 与 pickup_point(varchar60 默认空)，不改写历史地址。
+- **验收**：正式字段 2/2、地址仍 5 行且历史均为 home/空自提点；497 integration + 44 http_flow；真实 Apache 无数据库错误。正式站写操作不擅自使用真实用户数据。
+- **回滚**：失败先停并保留现场，不自动 DROP 新列；只有数据损坏才另请用户批准恢复快照（会覆盖快照后的新数据）。
+- **阻断与修正（2026-10-27）**：首次恢复演练失败，backup_database.php 的 SELECT */无列清单 INSERT 将 admin_users.super_flag 虚拟生成列当普通列恢复，MySQL 拒绝。正式 migrate 未执行；先修备份脚本用 information_schema.GENERATION_EXPRESSION 排除真实计算列并补恢复回归，再以新文件/新隔离库重验，旧产物保留。
+
 ### 完成记录：P0-2 支付同步回跳可信查单与验额（2026-10-27，✅ 74a4359）
 
 - **角色目标**：客户不会少付/错付后被记为已付款；管理员可依据订单号与两侧金额排查；伪造、篡改或错单响应不得改变订单；既有积分预留口径不回退。
