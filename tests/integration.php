@@ -411,7 +411,7 @@ check($skyJs && strpos($loginHtml,'js/sky.js')!==false && strpos($registerHtml,'
 $authCss=file_get_contents(__DIR__.'/../css/auth.css');
 check(strpos($authCss,'@keyframes meteorFly')===false && strpos($authCss,'@keyframes aurora')===false && strpos($authCss,'@keyframes cometFly')===false && strpos($authCss,'@keyframes cometGlow')===false && strpos($authCss,'@keyframes twinkle')===false,'auth.css has no meteor/aurora/comet/twinkle CSS animation residue');
 // 11) 首页深空 Hero 恢复：引用 sky.js 且含 Hero 容器，但无三栏布局残留
-$indexHtml=file_get_contents(__DIR__.'/../index.php');
+$indexHtml=file_get_contents(__DIR__.'/../views/index.php');
 check(strpos($indexHtml,'js/sky.js')!==false && strpos($indexHtml,'home-hero')!==false && strpos($indexHtml,'hero-brand')!==false
     && strpos($indexHtml,'home-grid')===false && strpos($indexHtml,'cat-panel')===false && strpos($indexHtml,'side-rail')===false,
     'homepage includes sky.js and hero banner without three-column layout residue');
@@ -1295,7 +1295,7 @@ check(strpos($txtHtml,'仅支持 JPG、PNG 或 WEBP 图片')!==false,'image sear
 $bigHtml=render_search_image_page($sessionImg,['csrf_token'=>'qa-csrf'],['image'=>['name'=>'big.png','type'=>'image/png','tmp_name'=>$qaTxtPath,'error'=>0,'size'=>6*1024*1024]]);
 check(strpos($bigHtml,'图片不能超过 5MB')!==false,'image search rejects oversized upload');
 @unlink($qaImgPath); @unlink($qaTxtPath);
-check(strpos(file_get_contents(__DIR__.'/../index.php'),'search_image.php')!==false,'homepage search bar links to image search entry');
+check(strpos(file_get_contents(__DIR__.'/../views/index.php'),'search_image.php')!==false,'homepage search bar links to image search entry');
 // ===== 预售定金：两段支付全链路（下单金额/回调置待付尾款/补尾款/券积分拼团购物车全拒/截止/3h与7d窗口/后台校验/页面落点） =====
 // 1) 后台字段校验（parse_presale_fields，服务端权威）
 rejects(function(){parse_presale_fields(5000,['presale'=>'1','deposit_price'=>'0','presale_end_at'=>'2027-01-01 00:00:00']);},'presale deposit must be positive');
@@ -1505,7 +1505,7 @@ ob_start(); include __DIR__ . '/../profile.php'; $profViewHtml = ob_get_clean();
 $_SESSION = $_profSess;
 if ($_profMethod === null) unset($_SERVER['REQUEST_METHOD']); else $_SERVER['REQUEST_METHOD'] = $_profMethod;
 check(strpos($profViewHtml, 'avatar-preview-box') !== false && strpos($profViewHtml, 'uc-lightbox') !== false, 'profile avatar preview wired with lightbox');
-check(function_exists('site_logo_svg') && function_exists('site_logo_html') && strpos(file_get_contents(__DIR__.'/../lib/render.php'),'<header>\'.site_logo_html()') !== false && strpos(file_get_contents(__DIR__.'/../index.php'),'echo site_logo_html()') !== false && strpos(file_get_contents(__DIR__.'/../lib/uc.php'),'site_logo_svg(22)') !== false && strpos(file_get_contents(__DIR__.'/../help.php'),'url(#logoBlue)') !== false, 'site brand logo unified across index, page_start, uc sidebar and help page');
+check(function_exists('site_logo_svg') && function_exists('site_logo_html') && strpos(file_get_contents(__DIR__.'/../lib/render.php'),'<header>\'.site_logo_html()') !== false && strpos(file_get_contents(__DIR__.'/../views/index.php'),'echo site_logo_html()') !== false && strpos(file_get_contents(__DIR__.'/../lib/uc.php'),'site_logo_svg(22)') !== false && strpos(file_get_contents(__DIR__.'/../help.php'),'url(#logoBlue)') !== false, 'site brand logo unified across index, page_start, uc sidebar and help page');
 // ===== 首页京东式改版专项（A+B）：秒杀楼层 / 左分类栏 / dock / 电梯 / 懒加载 =====
 check((bool)one("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='seckill_items'",[]),'seckill items table exists');
 $skAdmin = 'skadmin' . time() . rand(100, 999);
@@ -1531,7 +1531,7 @@ if ($skIdxMethod === null) unset($_SERVER['REQUEST_METHOD']); else $_SERVER['REQ
 check(strpos($skHomeHtml, 'sk-floor') !== false && strpos($skHomeHtml, 'sk-countdown') !== false && strpos($skHomeHtml, '已抢') !== false, 'home renders seckill floor with countdown and progress');
 check(strpos($skHomeHtml, 'home-cat-nav') !== false && strpos($skHomeHtml, 'cn-panel') !== false, 'home renders jd-style left category nav');
 check(strpos($skHomeHtml, 'floor-elevator') !== false && strpos($skHomeHtml, 'data-floor') !== false, 'home renders floor elevator anchors');
-check(strpos(file_get_contents(__DIR__.'/../index.php'),'loading="lazy"') !== false, 'home product images use lazy loading');
+check(strpos(file_get_contents(__DIR__.'/../views/index.php'),'loading="lazy"') !== false, 'home product images use lazy loading');
 $_SERVER['REMOTE_ADDR'] = '203.0.113.20';
 check(strpos(file_get_contents(__DIR__.'/../lib/render.php'),'site-dock') !== false && strpos(file_get_contents(__DIR__.'/../lib/render.php'),'dock-badge') !== false, 'page_end renders floating dock with cart badge');
 // ===== D-lite：详情页"看了又看" + 后台导航菜单补全 =====
@@ -1573,7 +1573,9 @@ check(strpos($shHtml4, '店铺不存在或已关闭') !== false, 'shop page with
 $_GET = $_shGet; $_SESSION = $_shSess;
 if ($_shMethod === null) unset($_SERVER['REQUEST_METHOD']); else $_SERVER['REQUEST_METHOD'] = $_shMethod;
 check(strpos(file_get_contents(__DIR__.'/../views/detail.php'), 'shop.php?id=') !== false, 'detail shop badge links to shop page');
-check(strpos(file_get_contents(__DIR__.'/../index.php'),'shop.php?id=<?php echo (int)$row[\'shop_id\']; ?>') !== false, 'search result shop line links to shop page');
+check(strpos(file_get_contents(__DIR__.'/../views/index.php'), 'shop.php?id=') !== false
+        && preg_match('#shop\.php\?id=\d+#', render_home([])) === 1,
+        'search result shop line links to shop page');
 check(strpos(file_get_contents(__DIR__.'/../css/shop.css'),'thumb-shimmer') !== false && strpos(file_get_contents(__DIR__.'/../css/shop.css'),'prefers-reduced-motion') !== false, 'product image skeleton shimmer respects reduced motion');
 // ===== E-v2：客服私聊会话 + 资质背书 =====
 check((bool)one("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shop_chats'",[]),'shop chats table exists');
@@ -1650,12 +1652,12 @@ check($galReviewPos !== false && $galIntroPos !== false && $galReviewPos < $galI
 check(strpos($galHtml, '联系客服') === false, 'contact service card removed from detail page');
 check(strpos(file_get_contents(__DIR__ . '/../product_edit.php'), 'gallery_action') !== false, 'product edit exposes gallery management');
 // ===== 滚动交互舒适化 =====
-$ri = file_get_contents(__DIR__.'/../index.php');
+$ri = file_get_contents(__DIR__.'/../views/index.php');
 check(strpos($ri, "classList.add('floor-reveal')") !== false && strpos($ri, 'IntersectionObserver') !== false && strpos($ri, 'hm_motion') !== false && strpos($ri, '--reveal-delay') !== false, 'home floors use staggered scroll reveal gated by site motion toggle');
 check(strpos($ri, 'sk-track') !== false && strpos($ri, 'sk-prev') !== false && strpos(file_get_contents(__DIR__.'/../css/shop.css'), 'scroll-snap-type:x mandatory') !== false, 'seckill floor is horizontal snap carousel with arrows');
 $rc = file_get_contents(__DIR__.'/../checkout.php');
 check(strpos($rc, 'class="pay-bar"') !== false && substr_count($rc, 'name="submit_order"') === 2 && strpos(file_get_contents(__DIR__.'/../css/shop.css'), 'media (max-width:768px)') !== false, 'checkout has mobile-only sticky pay bar reusing submit_order');
-check(strpos(file_get_contents(__DIR__.'/../lib/render.php'), 'motion-toggle') !== false && strpos(file_get_contents(__DIR__.'/../index.php'), 'motion-toggle') !== false, 'motion toggle available on home and page_start pages');
+check(strpos(file_get_contents(__DIR__.'/../lib/render.php'), 'motion-toggle') !== false && strpos(file_get_contents(__DIR__.'/../views/index.php'), 'motion-toggle') !== false, 'motion toggle available on home and page_start pages');
 check(send_mail('qa-disable@example.com', 'qa', 'qa') === true, 'mail send disabled under SHOP_MAIL_DISABLE in test env');
 // ===== AI 智能导购（lib/ai_pick.php：门禁/限流/降级/id 白名单/候选可见口径/搜索日志） =====
 require_once __DIR__.'/../lib/ai_pick.php';
@@ -1740,7 +1742,7 @@ putenv('AI_PICK_FAIL');
 putenv('AI_PICK_EXTRACT_OVERRIDE');
 putenv('AI_PICK_GENERATE_OVERRIDE');
 // 12) 首页入口链接落点
-$aiIdx = file_get_contents(__DIR__.'/../index.php');
+$aiIdx = file_get_contents(__DIR__.'/../views/index.php');
 check(strpos($aiIdx, 'ai_pick.php') !== false && strpos($aiIdx, '✨ AI 帮我挑') !== false, 'homepage search bar links to ai pick entry');
 // ===== 数据库备份真实恢复：生成列不显式写入，恢复后由 MySQL 重算 =====
 $backupPath=sys_get_temp_dir().'/hm_backup_'.bin2hex(random_bytes(6)).'.sql';
