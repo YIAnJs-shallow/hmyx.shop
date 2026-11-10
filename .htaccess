@@ -9,3 +9,11 @@ RewriteEngine On
 # 隐藏文件/目录默认禁止（.git/.github/.cursor 等）；仅保留证书与平台验证常用的 .well-known 通道
 RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L]
 RewriteRule ^(?:backup_[^/]+|config|lib|scripts|tests|\.claude|\.codex|\.agents)(?:/|$) - [F,L]
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+    Header always set Content-Security-Policy-Report-Only "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://webapi.amap.com https://*.amap.com; connect-src 'self' https:; frame-ancestors 'self'"
+</IfModule>
