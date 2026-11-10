@@ -77,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 } else {
                     rate_limit_hit($bucket_id, RATE_LOGIN_ID_MAX, RATE_LOGIN_ID_WINDOW);
                     rate_limit_hit($bucket_ip, RATE_LOGIN_IP_MAX, RATE_LOGIN_IP_WINDOW);
+                    log_warn('login_failed', ['id_hash'=>substr(hash('sha256',(string)$identifier),0,8)]);
                     $message = '账号或密码错误！';
                 }
             }

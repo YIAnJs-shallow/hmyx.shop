@@ -16,16 +16,22 @@ if (alipay_verify($_POST)) {
         $amountOk = order_payment_amount_matches($order, $callbackAmount);
         if (!$amountOk) {
             // 面向支付宝应答 fail 触发重发；日志带订单号与两侧金额便于排障，不暴露表结构
-            error_log('pay_notify amount mismatch order_no=' . $outTradeNo . ' user_id=' . $order['user_id'] . ' callback=' . var_export($callbackAmount, true) . ' payable_cents=' . $payable);
+            log_error('pay_amount_mismatch', ['order_no'=>$outTradeNo,'user_id'=>$order['user_id'],'callback'=>$callbackAmount,'payable_cents'=>$payable]);
             $reply = 'fail';
         } else {
             $reply = 'success'; // 幂等：已 paid 订单不重复执行，仍应答 success 让支付宝停止重发
             if ($order['status'] === 'pending') {
-                try { change_order((int)$order['id'], (int)$order['user_id'], 'pay', ['payment_method' => 'alipay_sandbox']); }
+                try {
+                    change_order((int)$order['id'], (int)$order['user_id'], 'pay', ['payment_method' => 'alipay_sandbox']);
+                    log_info('pay_success', ['order_no'=>$outTradeNo,'user_id'=>$order['user_id']]);
+                }
                 catch (DomainException $e) { $reply = 'fail'; }
             }
         }
     }
+} else {
+    $outTradeNo = (string)($_POST['out_trade_no'] ?? '');
+    log_warn('pay_verify_failed', ['order_no' => $outTradeNo]);
 }
 header('Content-Type: text/plain; charset=utf-8');
 echo $reply;

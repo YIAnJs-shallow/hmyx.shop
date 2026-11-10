@@ -286,8 +286,18 @@ function create_orders($userId, $productId, $qty, $addressId, $token, $userCoupo
                 if (!$productId) query('DELETE FROM cart WHERE user_id=? AND product_id=? AND sku_id=?', [$userId,(int)$item['id'],(int)$item['sku_id']]);
             }
         }
-        $conn->commit(); return $ids;
-    } catch (Throwable $e) { $conn->rollback(); throw $e; }
+        $orderNos = [];
+        foreach ($ids as $id) {
+            $orderNos[] = one('SELECT order_no FROM orders WHERE id=?', [$id])['order_no'];
+        }
+        $conn->commit();
+        log_info('order_created', ['user_id'=>$userId,'order_nos'=>$orderNos]);
+        return $ids;
+    } catch (Throwable $e) {
+        $conn->rollback();
+        log_error('order_create_failed', ['user_id'=>$userId,'err'=>mb_substr($e->getMessage(), 0, 120)]);
+        throw $e;
+    }
 }
 
 
@@ -450,6 +460,10 @@ function change_order($id, $actor, $action, $data = []) {
             }
         } else { throw new DomainException('无权操作或订单状态已改变，请刷新查看'); }
         if ($backend) audit_log('order.' . $action, 'order', $id, ['previous_status'=>$order['status']], 'success', true);
+        $newOrder = one('SELECT status FROM orders WHERE id=?', [$id]);
+        if ($newOrder && $newOrder['status'] !== $order['status']) {
+            log_info('order_status', ['order_id'=>$id,'from'=>$order['status'],'to'=>$newOrder['status']]);
+        }
         $conn->commit();
     } catch (Throwable $e) { $conn->rollback(); throw $e; }
 }

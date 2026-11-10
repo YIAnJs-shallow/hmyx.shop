@@ -5,6 +5,7 @@
 
 function query($sql, $params = []) {
     global $conn;
+    $start = microtime(true);
     $stmt = $conn->prepare($sql);
     if ($params) {
         $types = '';
@@ -12,6 +13,10 @@ function query($sql, $params = []) {
         $stmt->bind_param($types, ...$params);
     }
     $stmt->execute();
+    $elapsed = (microtime(true) - $start) * 1000;
+    if ($elapsed >= 500 && function_exists('log_warn')) {
+        log_warn('slow_sql', ['sql' => mb_substr($sql, 0, 200), 'ms' => (int)$elapsed]);
+    }
     return $stmt;
 }
 
