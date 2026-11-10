@@ -618,3 +618,4 @@ if ('IntersectionObserver' in window) {
     <!-- Hero 深空天空（低密度：80 星 / 2 光带，无流星无彗星；登录/注册页仍用全屏正常密度） -->
     <script src="js/sky.js?v=9"></script>
 </body>
+</html>

@@ -1532,6 +1532,7 @@ check(strpos($skHomeHtml, 'sk-floor') !== false && strpos($skHomeHtml, 'sk-count
 check(strpos($skHomeHtml, 'home-cat-nav') !== false && strpos($skHomeHtml, 'cn-panel') !== false, 'home renders jd-style left category nav');
 check(strpos($skHomeHtml, 'floor-elevator') !== false && strpos($skHomeHtml, 'data-floor') !== false, 'home renders floor elevator anchors');
 check(strpos(file_get_contents(__DIR__.'/../views/index.php'),'loading="lazy"') !== false, 'home product images use lazy loading');
+check(substr(trim($skHomeHtml), -7) === '</html>', 'home page output closes with </html>');
 $_SERVER['REMOTE_ADDR'] = '203.0.113.20';
 check(strpos(file_get_contents(__DIR__.'/../lib/render.php'),'site-dock') !== false && strpos(file_get_contents(__DIR__.'/../lib/render.php'),'dock-badge') !== false, 'page_end renders floating dock with cart badge');
 // ===== D-lite：详情页"看了又看" + 后台导航菜单补全 =====
@@ -1573,7 +1574,7 @@ check(strpos($shHtml4, '店铺不存在或已关闭') !== false, 'shop page with
 $_GET = $_shGet; $_SESSION = $_shSess;
 if ($_shMethod === null) unset($_SERVER['REQUEST_METHOD']); else $_SERVER['REQUEST_METHOD'] = $_shMethod;
 check(strpos(file_get_contents(__DIR__.'/../views/detail.php'), 'shop.php?id=') !== false, 'detail shop badge links to shop page');
-check(strpos(file_get_contents(__DIR__.'/../views/index.php'), 'shop.php?id=') !== false
+check(strpos(file_get_contents(__DIR__.'/../views/index.php'), 'shop.php?id=<?php echo (int)$row[\'shop_id\']; ?>') !== false
         && preg_match('#shop\.php\?id=\d+#', render_home([])) === 1,
         'search result shop line links to shop page');
 check(strpos(file_get_contents(__DIR__.'/../css/shop.css'),'thumb-shimmer') !== false && strpos(file_get_contents(__DIR__.'/../css/shop.css'),'prefers-reduced-motion') !== false, 'product image skeleton shimmer respects reduced motion');
