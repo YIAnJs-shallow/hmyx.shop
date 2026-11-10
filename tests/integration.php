@@ -426,7 +426,7 @@ $hintZero=coupon_threshold_hint($buyer,0);
 check($hintZero!==null && !$hintZero['met'] && $hintZero['gap_cents']===5000 && $hintZero['progress']===0,'hint handles zero cart total with full gap and zero progress');
 check(coupon_threshold_hint($other,5970)===null,'user without coupons gets no cart hint');
 query('DELETE FROM cart WHERE user_id=?',[$buyer]);
-check(strpos(file_get_contents(__DIR__.'/../cart.php'),'coupon-hint')!==false && strpos(file_get_contents(__DIR__.'/../css/shop.css'),'coupon-progress')!==false,'cart page renders coupon hint banner with progress bar styles');
+check(strpos(file_get_contents(__DIR__.'/../views/cart.php'),'coupon-hint')!==false && strpos(file_get_contents(__DIR__.'/../css/shop.css'),'coupon-progress')!==false,'cart page renders coupon hint banner with progress bar styles');
 // ===== 收藏商品降价提醒（改价低于原价→收藏用户各一条站内通知，同轮不重复） =====
 $p1Row=one('SELECT * FROM products WHERE id=?',[$p1]); // 平台测试商品 ¥19.90，仅 buyer 收藏
 check(notify_price_drop($p1Row,1500)===1,'price drop notifies every favoriting user once');
