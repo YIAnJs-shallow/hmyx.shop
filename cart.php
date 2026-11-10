@@ -47,7 +47,9 @@ $total=0;
 $cartTotal=0;
 foreach ($items as $item) {
     $unit=$item['sku_id']!==null && (int)$item['sku_id']>0 ? (int)($item['sku_price_cents'] ?? 0) : ($item['price']!==null ? cents($item['price']) : 0);
-    $cartTotal+=$unit*(int)$item['quantity'];
+    $subtotal=$unit*(int)$item['quantity'];
+    $cartTotal+=$subtotal;
+    $total+=$subtotal;
 }
 $hint=$items ? coupon_threshold_hint($userId,$cartTotal) : null;
 page_start('我的购物车');
@@ -55,7 +57,6 @@ echo view_render('cart', [
     'items' => $items,
     'total' => $total,
     'cartTotal' => $cartTotal,
-    'hint' => $hint,
-    'userId' => $userId
+    'hint' => $hint
 ]);
 page_end();

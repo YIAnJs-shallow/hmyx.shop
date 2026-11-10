@@ -1,10 +1,9 @@
 <?php
 /**
  * @var array $items
- * @var int $total
+ * @var int $total 合计金额（控制器已计算，模板只读）
  * @var int $cartTotal
  * @var array|null $hint
- * @var int $userId
  */
 if (!$items) echo '<div class="card empty">购物车还是空的，<a href="index.php">去选购商品</a></div>';
 if ($hint): ?>
@@ -22,7 +21,7 @@ if ($hint): ?>
 $stock=$item['sku_id']!==null && (int)$item['sku_id']>0 ? (int)($item['sku_stock'] ?? -1) : (int)$item['stock'];
 $valid=$item['id'] && $item['status']==1 && $item['audit_status']==='approved' && $stock>=0 && $item['quantity']<=$stock;
 $unit=$item['sku_id']!==null && (int)$item['sku_id']>0 ? (int)($item['sku_price_cents'] ?? 0) : ($item['price']!==null ? cents($item['price']) : 0);
-$subtotal=$unit*(int)$item['quantity']; $total+=$subtotal;
+$subtotal=$unit*(int)$item['quantity'];
 ?>
 <section class="card row">
 <?php if ($item['image_url']): ?><img class="thumb" src="<?=h($item['image_url'])?>" alt="<?=h($item['title'])?>"><?php endif; ?>
