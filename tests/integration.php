@@ -1505,7 +1505,7 @@ ob_start(); include __DIR__ . '/../profile.php'; $profViewHtml = ob_get_clean();
 $_SESSION = $_profSess;
 if ($_profMethod === null) unset($_SERVER['REQUEST_METHOD']); else $_SERVER['REQUEST_METHOD'] = $_profMethod;
 check(strpos($profViewHtml, 'avatar-preview-box') !== false && strpos($profViewHtml, 'uc-lightbox') !== false, 'profile avatar preview wired with lightbox');
-check(strpos(file_get_contents(__DIR__.'/../lib/shop.php'),'function site_logo_svg') !== false && strpos(file_get_contents(__DIR__.'/../lib/shop.php'),'<header>\'.site_logo_html()') !== false && strpos(file_get_contents(__DIR__.'/../index.php'),'echo site_logo_html()') !== false && strpos(file_get_contents(__DIR__.'/../lib/uc.php'),'site_logo_svg(22)') !== false && strpos(file_get_contents(__DIR__.'/../help.php'),'url(#logoBlue)') !== false, 'site brand logo unified across index, page_start, uc sidebar and help page');
+check(function_exists('site_logo_svg') && function_exists('site_logo_html') && strpos(file_get_contents(__DIR__.'/../lib/render.php'),'<header>\'.site_logo_html()') !== false && strpos(file_get_contents(__DIR__.'/../index.php'),'echo site_logo_html()') !== false && strpos(file_get_contents(__DIR__.'/../lib/uc.php'),'site_logo_svg(22)') !== false && strpos(file_get_contents(__DIR__.'/../help.php'),'url(#logoBlue)') !== false, 'site brand logo unified across index, page_start, uc sidebar and help page');
 // ===== 首页京东式改版专项（A+B）：秒杀楼层 / 左分类栏 / dock / 电梯 / 懒加载 =====
 check((bool)one("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='seckill_items'",[]),'seckill items table exists');
 $skAdmin = 'skadmin' . time() . rand(100, 999);
@@ -1533,7 +1533,7 @@ check(strpos($skHomeHtml, 'home-cat-nav') !== false && strpos($skHomeHtml, 'cn-p
 check(strpos($skHomeHtml, 'floor-elevator') !== false && strpos($skHomeHtml, 'data-floor') !== false, 'home renders floor elevator anchors');
 check(strpos(file_get_contents(__DIR__.'/../index.php'),'loading="lazy"') !== false, 'home product images use lazy loading');
 $_SERVER['REMOTE_ADDR'] = '203.0.113.20';
-check(strpos(file_get_contents(__DIR__.'/../lib/shop.php'),'site-dock') !== false && strpos(file_get_contents(__DIR__.'/../lib/shop.php'),'dock-badge') !== false, 'page_end renders floating dock with cart badge');
+check(strpos(file_get_contents(__DIR__.'/../lib/render.php'),'site-dock') !== false && strpos(file_get_contents(__DIR__.'/../lib/render.php'),'dock-badge') !== false, 'page_end renders floating dock with cart badge');
 // ===== D-lite：详情页"看了又看" + 后台导航菜单补全 =====
 $vaCat = (int)one('SELECT category_id FROM products WHERE id=?', [$migrateSku])['category_id'];
 $vaList = view_also_items($migrateSku, $vaCat, 0);
@@ -1655,7 +1655,7 @@ check(strpos($ri, "classList.add('floor-reveal')") !== false && strpos($ri, 'Int
 check(strpos($ri, 'sk-track') !== false && strpos($ri, 'sk-prev') !== false && strpos(file_get_contents(__DIR__.'/../css/shop.css'), 'scroll-snap-type:x mandatory') !== false, 'seckill floor is horizontal snap carousel with arrows');
 $rc = file_get_contents(__DIR__.'/../checkout.php');
 check(strpos($rc, 'class="pay-bar"') !== false && substr_count($rc, 'name="submit_order"') === 2 && strpos(file_get_contents(__DIR__.'/../css/shop.css'), 'media (max-width:768px)') !== false, 'checkout has mobile-only sticky pay bar reusing submit_order');
-check(strpos(file_get_contents(__DIR__.'/../lib/shop.php'), 'motion-toggle') !== false && strpos(file_get_contents(__DIR__.'/../index.php'), 'motion-toggle') !== false, 'motion toggle available on home and page_start pages');
+check(strpos(file_get_contents(__DIR__.'/../lib/render.php'), 'motion-toggle') !== false && strpos(file_get_contents(__DIR__.'/../index.php'), 'motion-toggle') !== false, 'motion toggle available on home and page_start pages');
 check(send_mail('qa-disable@example.com', 'qa', 'qa') === true, 'mail send disabled under SHOP_MAIL_DISABLE in test env');
 // ===== AI 智能导购（lib/ai_pick.php：门禁/限流/降级/id 白名单/候选可见口径/搜索日志） =====
 require_once __DIR__.'/../lib/ai_pick.php';
