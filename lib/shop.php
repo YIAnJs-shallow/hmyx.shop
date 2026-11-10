@@ -2,6 +2,7 @@
 // lib/shop.php — 聚合入口（保持全站 require 路径不变）
 // 函数已按领域拆分到 lib/*.php，本文件只负责按序加载。
 // 函数→文件映射见各文件头部注释与本次 commit message。
+require_once __DIR__ . '/logger.php';
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/points.php';
 require_once __DIR__ . '/level.php';
