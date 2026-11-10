@@ -464,7 +464,7 @@ check(count($tagCounts)===2 && $tagCounts[0]===['tag'=>'质量好','count'=>2] &
 check(sanitize_review_tags(['有瑕疵','自定义标签'])==='有瑕疵' && sanitize_review_tags([])==='' && sanitize_review_tags('性价比高')==='性价比高','whitelist filter drops unknown tags and tolerates empty input');
 query("UPDATE reviews SET tags='' WHERE product_id=?",[$p2]);
 check(review_tag_counts($p2)===[],'legacy empty-tag rows aggregate to nothing without errors');
-check(strpos(file_get_contents(__DIR__.'/../review.php'),'tags[]')!==false && strpos(file_get_contents(__DIR__.'/../detail.php'),'tag-pill')!==false,'review form offers tag checkboxes and detail page renders tag pills');
+check(strpos(file_get_contents(__DIR__.'/../review.php'),'tags[]')!==false && strpos(file_get_contents(__DIR__.'/../views/detail.php'),'tag-pill')!==false,'review form offers tag checkboxes and detail page renders tag pills');
 // ===== 订单定时任务：超时关单与自动确认收货（scripts/cron_orders.php） =====
 require_once __DIR__.'/../scripts/cron_orders.php';
 putenv('SHOP_DEMO_PAYMENT=1');
@@ -1572,7 +1572,7 @@ ob_start(); include __DIR__ . '/../shop.php'; $shHtml4 = ob_get_clean();
 check(strpos($shHtml4, '店铺不存在或已关闭') !== false, 'shop page without id shows friendly missing notice');
 $_GET = $_shGet; $_SESSION = $_shSess;
 if ($_shMethod === null) unset($_SERVER['REQUEST_METHOD']); else $_SERVER['REQUEST_METHOD'] = $_shMethod;
-check(strpos(file_get_contents(__DIR__.'/../detail.php'), 'shop.php?id=') !== false, 'detail shop badge links to shop page');
+check(strpos(file_get_contents(__DIR__.'/../views/detail.php'), 'shop.php?id=') !== false, 'detail shop badge links to shop page');
 check(strpos(file_get_contents(__DIR__.'/../index.php'),'shop.php?id=<?php echo (int)$row[\'shop_id\']; ?>') !== false, 'search result shop line links to shop page');
 check(strpos(file_get_contents(__DIR__.'/../css/shop.css'),'thumb-shimmer') !== false && strpos(file_get_contents(__DIR__.'/../css/shop.css'),'prefers-reduced-motion') !== false, 'product image skeleton shimmer respects reduced motion');
 // ===== E-v2：客服私聊会话 + 资质背书 =====
