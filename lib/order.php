@@ -260,8 +260,8 @@ function create_orders($userId, $productId, $qty, $addressId, $token, $userCoupo
                 if ($pointsDiscount > 0) { $pointsPaid = $pointsDiscount; $availablePoints -= $pointsDiscount; }
             }
             $number = 'HM'.date('YmdHis').bin2hex(random_bytes(6));
-            query("INSERT INTO orders(order_no,user_id,total_amount,status,pay_stage,receiver_name,receiver_phone,receiver_address,shop_id,checkout_token,stock_reserved,points_paid,points_discount_cents,member_discount_cents) VALUES(?,?,?,'pending',?,?,?,?,?,?,1,?,?,?)",
-                [$number,$userId,money($total),$presale ? 'deposit' : 'full',$address['receiver_name'],$address['receiver_phone'],address_ship_text($address),$shopId ?: null,$token,$pointsPaid,$pointsDiscount,$memberDiscount]);
+            query("INSERT INTO orders(order_no,user_id,total_amount,status,pay_stage,receiver_name,receiver_phone,receiver_address,shop_id,checkout_token,stock_reserved,points_paid,points_discount_cents,member_discount_cents,pickup_point_id) VALUES(?,?,?,'pending',?,?,?,?,?,?,1,?,?,?,?)",
+                [$number,$userId,money($total),$presale ? 'deposit' : 'full',$address['receiver_name'],$address['receiver_phone'],address_ship_text($address),$shopId ?: null,$token,$pointsPaid,$pointsDiscount,$memberDiscount,$address['pickup_point_id'] ?: null]);
             $orderId = (int)$conn->insert_id;
             if (isset($shares[$shopId])) query('UPDATE orders SET discount_amount=?, coupon_user_id=? WHERE id=?', [money($shares[$shopId]), (int)$userCouponId, $orderId]);
             $ids[] = $orderId;
@@ -392,6 +392,8 @@ function change_order($id, $actor, $action, $data = []) {
             if (!$company || mb_strlen($company)>50 || !preg_match('/^[A-Za-z0-9-]{5,100}$/D',$number)) throw new DomainException('请填写快递公司及有效运单号');
             query("UPDATE orders SET status='shipped',express_company=?,express_no=?,shipped_at=NOW() WHERE id=?", [$company,$number,$id]);
             notify((int)$order['user_id'], 'order', '您的订单已发货（运单号 '.$number.'）', '订单 '.$order['order_no'].' 已由'.$company.'发出，运单号 '.$number.'，请注意查收。', 'my_orders.php');
+            // 村级自提点：发货时自动分配到自提点（仅 addr_type='pickup' 生成记录，普通快递静默跳过）
+            pickup_assign_order((int)$id);
         } elseif ($action === 'receive' && $owner && $order['status'] === 'shipped') {
             query("UPDATE orders SET status='completed',completed_at=NOW() WHERE id=?", [$id]);
             // 确认收货发分：实付 = 商品合计 - 优惠券优惠 - 积分抵扣 - 会员折扣，每 1 元 = 1 分（向下取整）；

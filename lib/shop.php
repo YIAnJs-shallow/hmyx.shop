@@ -18,6 +18,7 @@ require_once __DIR__ . '/recommend.php';
 require_once __DIR__ . '/review.php';
 require_once __DIR__ . '/stats.php';
 require_once __DIR__ . '/render.php';
+require_once __DIR__ . '/pickup.php';
 
 // ===== E-v2：客服私聊会话（2026-10-21，用户动线反馈改版）=====
 // 会话以 (shop_id, user_id) 为线程；product_id 可空=消息附带的商品上下文引用；公开问答（product_chats）已停用不挂 UI
