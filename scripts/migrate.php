@@ -118,6 +118,8 @@ query('CREATE TABLE IF NOT EXISTS `orders` (
   KEY `idx_expiry` (`status`,`created_at`),
   CONSTRAINT `orders_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci');
+// 订单自提点快照：下单时从 user_addresses 写入，避免发货时 join user_addresses（地址可能已删除）
+add_column('orders', 'pickup_point_id', "int NULL COMMENT '自提点快照ID（地址为 pickup 类型时写入）'");
 query('CREATE TABLE IF NOT EXISTS `order_items` (
   `id` int NOT NULL AUTO_INCREMENT,
   `order_id` int NOT NULL,
@@ -739,3 +741,46 @@ query("CREATE TABLE IF NOT EXISTS product_images (
     KEY idx_pimg (product_id, sort),
     CONSTRAINT fk_pimg_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+// ===== 村级自提点完整功能（2026-11-10，毕设答辩核心特性）=====
+// 自提点档案表：管理自提点基础信息、令牌认证与 IP 白名单
+query("CREATE TABLE IF NOT EXISTS pickup_points (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL COMMENT '自提点名称（如：柳林村村口小卖部）',
+    address VARCHAR(255) NOT NULL COMMENT '详细地址',
+    contact_person VARCHAR(50) NOT NULL COMMENT '负责人姓名',
+    contact_phone VARCHAR(20) NOT NULL COMMENT '负责人电话',
+    status ENUM('active','inactive') NOT NULL DEFAULT 'active' COMMENT '状态：active=正常营业 inactive=已停用',
+    access_token VARCHAR(64) NOT NULL COMMENT '工作台访问令牌（64字节随机，永久有效除非重置）',
+    ip_whitelist TEXT COMMENT 'IP白名单JSON数组（为空则不限制，如：[\"192.168.1.100\",\"10.0.0.50\"]）',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_token (access_token),
+    KEY idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='村级自提点档案'");
+
+// 订单末端交付记录表：自提点包裹的全生命周期状态
+query("CREATE TABLE IF NOT EXISTS order_pickups (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL COMMENT '订单ID',
+    pickup_point_id INT NOT NULL COMMENT '自提点ID',
+    pickup_code VARCHAR(6) NOT NULL COMMENT '6位数字取件码',
+    status ENUM('pending','arrived','completed') NOT NULL DEFAULT 'pending' COMMENT 'pending=待到站 arrived=已到站待取 completed=已完成',
+    arrived_at TIMESTAMP NULL COMMENT '到站时间(管理员点击已到站)',
+    notified_at TIMESTAMP NULL COMMENT '通知买家时间(预留,当前版本不自动通知)',
+    delivery_mode ENUM('pickup','delivery') NOT NULL DEFAULT 'pickup' COMMENT 'pickup=到店自提 delivery=送货上门',
+    completed_at TIMESTAMP NULL COMMENT '完成时间',
+    completed_by VARCHAR(100) DEFAULT '' COMMENT '完成操作人(代收场景记录代收人信息)',
+    notes TEXT COMMENT '备注(代收人身份/特殊情况说明等)',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_order (order_id),
+    KEY idx_point_status (pickup_point_id, status, arrived_at),
+    CONSTRAINT fk_op_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+    CONSTRAINT fk_op_point FOREIGN KEY (pickup_point_id) REFERENCES pickup_points(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单末端交付记录'");
+
+// user_addresses 添加自提点外键关联
+add_column('user_addresses', 'pickup_point_id', "INT NULL COMMENT '关联的自提点ID（addr_type=pickup时有值）'");
+if (!one("SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='user_addresses' AND CONSTRAINT_NAME='fk_ua_pickup_point'")) {
+    query("ALTER TABLE user_addresses ADD CONSTRAINT fk_ua_pickup_point FOREIGN KEY (pickup_point_id) REFERENCES pickup_points(id) ON DELETE SET NULL");
+}
