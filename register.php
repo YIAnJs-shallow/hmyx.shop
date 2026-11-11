@@ -42,6 +42,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 100) {
         $message = '请输入有效的邮箱地址！';
     }
+    // 2.6 用户名长度校验（对应 users.username varchar(50)）
+    elseif (mb_strlen($username, 'UTF-8') > 50) {
+        $message = '用户名不能超过 50 个字符，请重新输入！';
+    }
     // 3. 双重密码校验
     elseif ($password !== $confirm_password) {
         $message = '两次输入的密码不一致，请重新确认！';

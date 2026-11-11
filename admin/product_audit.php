@@ -328,6 +328,9 @@ $tab_titles = ['pending' => '待审核', 'approved' => '已通过', 'rejected' =
 </div>
 
 <script>
+// HTML 转义函数（防存储型 XSS）
+function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
 // 全选
 document.getElementById('selectAll')?.addEventListener('change', function() {
     document.querySelectorAll('.row-cb').forEach(cb => cb.checked = this.checked);
@@ -392,7 +395,7 @@ function showHistory(productId, title) {
     .then(res => res.json())
     .then(data => {
         if (!data.success) {
-            document.getElementById('historyContent').innerHTML = '<div style="color:#b91c1c;padding:10px;">' + data.message + '</div>';
+            document.getElementById('historyContent').innerHTML = '<div style="color:#b91c1c;padding:10px;">' + escHtml(data.message) + '</div>';
             return;
         }
         if (data.records.length === 0) {
@@ -405,9 +408,9 @@ function showHistory(productId, title) {
             const label = r.result === 'approved' ? '通过' : '驳回';
             html += '<div class="history-row">';
             html += '<span style="background:' + badgeColor.split(';')[0] + ';' + badgeColor.split(';')[1] + ';padding:2px 8px;border-radius:12px;font-size:12px;">' + label + '</span> ';
-            html += '<span class="admin">' + (r.admin_name || '—') + '</span> ';
+            html += '<span class="admin">' + escHtml(r.admin_name || '—') + '</span> ';
             html += '<span class="time">' + r.created_at + '</span>';
-            if (r.comment) html += '<div style="margin-top:4px;color:#475569;">' + r.comment + '</div>';
+            if (r.comment) html += '<div style="margin-top:4px;color:#475569;">' + escHtml(r.comment) + '</div>';
             html += '</div>';
         });
         document.getElementById('historyContent').innerHTML = html;

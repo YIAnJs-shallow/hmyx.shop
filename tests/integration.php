@@ -1770,4 +1770,24 @@ check($restoredTables===$expectedTables && $restoredAddresses===$expectedAddress
 check($restoredSuper && (int)$restoredSuper['is_super']===1 && (int)$restoredSuper['super_flag']===1,'restored backup recomputes generated super_flag correctly');
 $conn->select_db($testDb);
 unlink($backupPath);
+// ===== TASK-20261111-02：注册用户名长度校验 + 审核意见XSS修复 =====
+$regBackupSession = $_SESSION; $regBackupPost = $_POST; $regBackupMethod = $_SERVER['REQUEST_METHOD'] ?? null; $regBackupAddr = $_SERVER['REMOTE_ADDR'] ?? null;
+$_SERVER['REMOTE_ADDR'] = '192.0.2.100'; // 避免触发限流
+$_SESSION = ['csrf_token' => 'qa-csrf', 'captcha_code' => '0000'];
+$_POST = ['register_type' => 'personal', 'username' => str_repeat('测', 51), 'email' => 'reg51test@example.com', 'password' => 'Abcd1234', 'confirm_password' => 'Abcd1234', 'captcha' => '0000', 'csrf_token' => 'qa-csrf'];
+$_SERVER['REQUEST_METHOD'] = 'POST';
+ob_start(); include __DIR__ . '/../register.php'; $reg51Html = ob_get_clean();
+check(strpos($reg51Html, '不能超过 50 个字符') !== false && strpos($reg51Html, 'Fatal error') === false && strpos($reg51Html, 'Uncaught') === false, 'register rejects username over 50 chars with user-friendly message');
+$_SESSION = ['csrf_token' => 'qa-csrf', 'captcha_code' => '0000'];
+$_POST = ['register_type' => 'personal', 'username' => str_repeat('测', 50), 'email' => 'reg50test@example.com', 'password' => 'Abcd1234', 'confirm_password' => 'Abcd1234', 'captcha' => '0000', 'csrf_token' => 'qa-csrf'];
+$_SERVER['REQUEST_METHOD'] = 'POST';
+ob_start(); include __DIR__ . '/../register.php'; $reg50Html = ob_get_clean();
+check(strpos($reg50Html, '不能超过 50 个字符') === false, 'register allows username exactly 50 chars');
+$_SESSION = $regBackupSession; $_POST = $regBackupPost;
+if ($regBackupMethod === null) unset($_SERVER['REQUEST_METHOD']); else $_SERVER['REQUEST_METHOD'] = $regBackupMethod;
+if ($regBackupAddr === null) unset($_SERVER['REMOTE_ADDR']); else $_SERVER['REMOTE_ADDR'] = $regBackupAddr;
+$auditPhpCode = file_get_contents(__DIR__ . '/../admin/product_audit.php');
+check(strpos($auditPhpCode, 'function escHtml(s)') !== false, 'product_audit.php defines escHtml function');
+check(preg_match('/escHtml.*[&<>"\']/s', $auditPhpCode) !== 0, 'escHtml covers & < > " \' characters');
+check(strpos($auditPhpCode, '+ r.comment +') === false, 'product_audit.php no longer directly concatenates r.comment without escaping');
 echo "$assertions integration assertions passed. Test database: $testDb\n";
