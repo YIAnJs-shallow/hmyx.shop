@@ -426,18 +426,11 @@
         <?php endif; ?>
         <a href="my_orders.php" title="我的订单">📋</a>
         <a href="cart.php" title="购物车">🛒<?php if ($is_logged_in && $sideCartQty > 0): ?><i class="dock-badge"><?= min($sideCartQty, 99) ?></i><?php endif; ?></a>
-        <button type="button" class="motion-toggle" id="motion-toggle" title="开/关页面动效">✨</button><a href="javascript:void(0);" id="back-top" title="回到顶部">⬆</a>
+        <a href="javascript:void(0);" id="back-top" title="回到顶部">⬆</a>
     </div>
 
     <script>
     (function () {
-        (function () {
-        var mt = document.getElementById('motion-toggle');
-        if (!mt) return;
-        var sync = function () { mt.style.opacity = localStorage.getItem('hm_motion') === '0' ? '.4' : '1'; };
-        mt.addEventListener('click', function () { localStorage.setItem('hm_motion', localStorage.getItem('hm_motion') === '0' ? '1' : '0'); sync(); location.reload(); });
-        sync();
-    })();
     // 楼层滚动入场 v2（用户反馈"感受不到"后加强）：楼层与楼层内卡片级联错峰入场，
 // 一次波浪 0.45s + 每卡递进 45ms（封顶 240ms）；JS 注入类名保无 JS 回退；reduced-motion 守卫
 if (localStorage.getItem('hm_motion') !== '0' && 'IntersectionObserver' in window) {

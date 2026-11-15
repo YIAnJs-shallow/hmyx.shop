@@ -1658,7 +1658,7 @@ check(strpos($ri, "classList.add('floor-reveal')") !== false && strpos($ri, 'Int
 check(strpos($ri, 'sk-track') !== false && strpos($ri, 'sk-prev') !== false && strpos(file_get_contents(__DIR__.'/../css/shop.css'), 'scroll-snap-type:x mandatory') !== false, 'seckill floor is horizontal snap carousel with arrows');
 $rc = file_get_contents(__DIR__.'/../checkout.php');
 check(strpos($rc, 'class="pay-bar"') !== false && substr_count($rc, 'name="submit_order"') === 2 && strpos(file_get_contents(__DIR__.'/../css/shop.css'), 'media (max-width:768px)') !== false, 'checkout has mobile-only sticky pay bar reusing submit_order');
-check(strpos(file_get_contents(__DIR__.'/../lib/render.php'), 'motion-toggle') !== false && strpos(file_get_contents(__DIR__.'/../views/index.php'), 'motion-toggle') !== false, 'motion toggle available on home and page_start pages');
+check(strpos(file_get_contents(__DIR__.'/../lib/render.php'), 'motion-toggle') !== false && strpos(file_get_contents(__DIR__.'/../views/index.php'), 'motion-toggle') === false, 'shared dock keeps motion toggle while homepage omits it');
 check(send_mail('qa-disable@example.com', 'qa', 'qa') === true, 'mail send disabled under SHOP_MAIL_DISABLE in test env');
 // ===== AI 智能导购（lib/ai_pick.php：门禁/限流/降级/id 白名单/候选可见口径/搜索日志） =====
 require_once __DIR__.'/../lib/ai_pick.php';
