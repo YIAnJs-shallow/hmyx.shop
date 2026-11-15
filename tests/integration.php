@@ -1,5 +1,10 @@
 <?php
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+// 权限预检：uploads/ 不可写时图片上传相关断言会以「代码 bug」形式假失败（沙箱常见），最早失败、零副作用
+if (!is_writable(__DIR__.'/../uploads')) {
+    fwrite(STDERR, "ERROR: uploads/ 不可写，请用完整权限运行，否则图片相关断言会假失败\n");
+    exit(1);
+}
 // 禁发真实邮件（send_mail 测试注入口，子进程经环境继承同样生效）：防止测试假邮箱触发真实 SMTP 投递、退信灌入真实发件邮箱
 putenv('SHOP_MAIL_DISABLE=1');
 ob_start(); // Session fixtures must be created before test output is flushed.
@@ -91,6 +96,24 @@ $pickupOrder=one('SELECT receiver_address FROM orders WHERE id=?',[(int)$pickupI
 check(strpos($pickupOrder['receiver_address'],'【自提点】')===0,'pickup order snapshot carries pickup flag');
 change_order((int)$pickupIds[0],$buyer,'cancel');
 check(strpos(file_get_contents(__DIR__.'/../addresses.php'),'address_normalize_type')!==false && strpos(file_get_contents(__DIR__.'/../checkout.php'),'【自提点】')!==false,'address pickup type wired into save and checkout rendering');
+// ===== 自提点两表结构、索引与约束（2026-11-14 补，只读 information_schema）=====
+// 1. 库名隔离：防止 select_db 静默失败导致所有断言查正式库
+check(substr(one("SELECT DATABASE() AS d")['d'],0,10)==='shop_test_','test database is isolated shop_test_*');
+// 2. pickup_points 必需列（子集匹配：加列不失败，少列/改名失败）
+check((int)one("SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='pickup_points' AND COLUMN_NAME IN ('id','name','address','contact_person','contact_phone','status','access_token','ip_whitelist','created_at','updated_at')")['n']===10,'pickup_points has 10 required columns');
+// 3. uk_token 唯一索引，且列是 access_token
+check((int)one("SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='pickup_points' AND INDEX_NAME='uk_token' AND NON_UNIQUE=0 AND COLUMN_NAME='access_token'")['n']===1,'uk_token unique on access_token');
+// 4. idx_status 普通索引，且列是 status
+check((int)one("SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='pickup_points' AND INDEX_NAME='idx_status' AND NON_UNIQUE=1 AND COLUMN_NAME='status'")['n']===1,'idx_status non-unique on status');
+// 5. order_pickups 必需列（12 个）
+check((int)one("SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='order_pickups' AND COLUMN_NAME IN ('id','order_id','pickup_point_id','pickup_code','status','arrived_at','notified_at','delivery_mode','completed_at','completed_by','notes','created_at')")['n']===12,'order_pickups has 12 required columns');
+// 6. uk_order 唯一索引 + idx_point_status 复合索引列序
+check((int)one("SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='order_pickups' AND INDEX_NAME='uk_order' AND NON_UNIQUE=0 AND COLUMN_NAME='order_id'")['n']===1,'uk_order unique on order_id');
+check(one("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS c FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='order_pickups' AND INDEX_NAME='idx_point_status'")['c']==='pickup_point_id,status,arrived_at','idx_point_status covers 3 columns in order');
+// 7. 两个外键必须核到 REFERENCED_TABLE_NAME 与 REFERENCED_COLUMN_NAME
+check((int)one("SELECT COUNT(*) AS n FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='order_pickups' AND ((CONSTRAINT_NAME='fk_op_order' AND REFERENCED_TABLE_NAME='orders' AND REFERENCED_COLUMN_NAME='id') OR (CONSTRAINT_NAME='fk_op_point' AND REFERENCED_TABLE_NAME='pickup_points' AND REFERENCED_COLUMN_NAME='id'))")['n']===2,'order_pickups foreign keys point to correct targets');
+// 8. orders 与 user_addresses 的 pickup_point_id 均存在且可空（order_pickups 的该列是 NOT NULL，不在此条）
+check((int)one("SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='pickup_point_id' AND TABLE_NAME IN ('orders','user_addresses') AND IS_NULLABLE='YES'")['n']===2,'orders and user_addresses pickup_point_id nullable');
 $shopOrder=(int)$ids[1];
 putenv('SHOP_DEMO_PAYMENT=0');
 rejects(function()use($shopOrder,$buyer){change_order($shopOrder,$buyer,'pay');},'payment disabled unless explicitly enabled');
