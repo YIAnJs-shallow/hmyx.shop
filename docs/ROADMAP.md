@@ -2,7 +2,7 @@
 
 > 负责人：Claude Code（授权见权威规范第八章「项目负责人权限」）
 > 规范来源：`C:\Users\Lenovo\ai_operation_hobby.md`（唯一权威，不可修改）
-> 断言基线：282 条（2026-10-17，tests/integration.php）
+> 断言基线：515 条（2026-11-16，tests/integration.php）
 
 ## 当前优先级（P0 → P2）
 
