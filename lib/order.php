@@ -414,8 +414,6 @@ function change_order($id, $actor, $action, $data = []) {
             if ($earned > 0) grant_points((int)$order['user_id'], 'order', $earned, (int)$id, '确认收货赠送积分' . ($pointsRate > 10 ? '（含会员积分倍率加成）' : ''));
             // 会员等级积累：与发分同一事务同一实付口径（completed 触发，退款不扣减）
             level_accrue((int)$order['user_id'], (int)$id, max(0, $paidCents));
-            // 会员等级积累：与发分同一事务同一实付口径（completed 触发，退款不扣减）
-            level_accrue((int)$order['user_id'], (int)$id, max(0, $paidCents));
         } elseif ($action === 'refund' && $owner && $order['status'] === 'paid') {
             if (one('SELECT id FROM refund_requests WHERE order_id=?', [$id])) throw new DomainException('已提交退款申请');
             if ($order['payment_method'] !== 'demo') throw new DomainException('此订单需联系商家核实支付后办理退款');
@@ -424,7 +422,24 @@ function change_order($id, $actor, $action, $data = []) {
             query("INSERT INTO refund_requests(order_id,user_id,reason,status) VALUES(?,?,?,'pending')",[$id,$actor,$reason]);
             notify_shop_owner((int)($order['shop_id'] ?? 0), 'refund', '买家申请退款',
                 '订单 '.$order['order_no'].' 买家申请退款：'.mb_substr($reason, 0, 120).'，请到订单管理处理。', 'admin_orders.php');
-        } elseif (in_array($action,['refund_approve','refund_reject'],true) && $manager && $order['status']==='paid') {
+        } elseif ($action === 'refund_offline' && $manager && $order['status'] === 'paid') {
+            // 线下退款登记：非 demo 支付（沙箱/真实网关）无法自助退款，商户在支付渠道侧人工退款后在此登记留痕
+            if ($order['payment_method'] === 'demo') throw new DomainException('演示支付订单请直接点「批准演示退款」');
+            $request = one("SELECT * FROM refund_requests WHERE order_id=? AND status='pending' FOR UPDATE",[$id]);
+            if (!$request) throw new DomainException('没有待处理的退款申请');
+            $channel = trim((string)($data['refund_channel'] ?? ''));
+            $refNo = trim((string)($data['refund_ref'] ?? ''));
+            if (mb_strlen($channel) < 2 || mb_strlen($channel) > 50) throw new DomainException('请填写退款渠道（2 至 50 字，如：支付宝）');
+            if (mb_strlen($refNo) < 4 || mb_strlen($refNo) > 100) throw new DomainException('请填写渠道侧退款流水号（4 至 100 字，用于对账核验）');
+            release_stock($order);
+            if ((int)$order['points_paid'] > 0) grant_points((int)$order['user_id'], 'pay', (int)$order['points_paid'], (int)$id, '线下退款返还积分抵扣');
+            query("UPDATE orders SET status='cancelled' WHERE id=?",[$id]);
+            query("UPDATE refund_requests SET status='approved',processed_at=NOW() WHERE id=?",[(int)$request['id']]);
+            notify((int)$order['user_id'], 'refund', '退款已办理',
+                '订单 '.$order['order_no'].' 已在'.$channel.'办理退款，流水号 '.$refNo.'，请留意到账。', 'my_orders.php');
+            // 退款凭证留痕直接写订单留言表：不走 send_order_message，避免给买家重复推一条「商家回复」通知
+            query('INSERT INTO order_messages(order_id,sender_role,sender_id,content) VALUES(?,?,?,?)',
+                [(int)$id, 'merchant', (int)$actor, mb_substr('线下退款已办理：'.$channel.' · 流水号 '.$refNo, 0, 500)]);        } elseif (in_array($action,['refund_approve','refund_reject'],true) && $manager && $order['status']==='paid') {
             $request = one("SELECT * FROM refund_requests WHERE order_id=? AND status='pending' FOR UPDATE",[$id]);
             if (!$request) throw new DomainException('没有待处理的退款申请');
             if ($action==='refund_approve') {

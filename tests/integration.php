@@ -346,11 +346,20 @@ check($overRejected && (int)one('SELECT stock FROM products WHERE id=?',[$pFlash
     'purchase above per-user limit rejected without deducting stock');
 // 5) 对账单 CSV：列头与汇总行
 $csv=shop_statement_rows($shop,date('Y-m'));
-$expected=one("SELECT COUNT(*) AS n,COALESCE(ROUND(SUM(total_amount-discount_amount)*100),0) AS paid FROM orders WHERE shop_id=? AND status IN ('paid','shipped','completed','cancelled') AND created_at>=? AND created_at<?",
+$expected=one("SELECT COUNT(*) AS n,COALESCE(ROUND(SUM(total_amount-discount_amount)*100),0) AS paid FROM orders WHERE shop_id=? AND status IN ('paid','shipped','completed','cancelled') AND NOT (status='cancelled' AND paid_at IS NULL) AND created_at>=? AND created_at<?",
     [$shop,date('Y-m-01 00:00:00'),date('Y-m-d H:i:s',strtotime(date('Y-m-01').' +1 month'))]);
-$lastRow=$csv[count($csv)-1];
-check($csv[0]===['订单号','下单时间','支付时间','订单状态','商品合计（元）','优惠金额（元）','实付金额（元）','运单号']
-    && (int)trim($lastRow[1])===(int)$expected['n'] && $lastRow[6]==="\t".money((int)$expected['paid']),
+$summaryRow=null; $lastRow=null;
+foreach($csv as $csvRow){ if(($csvRow[0]??'')==='汇总') $summaryRow=$csvRow; if(($csvRow[0]??'')==='净销售额（实付 − 退款）') $lastRow=$csvRow; }
+// 退款额独立用 SQL 复核（不照抄实现口径）：仅退款 approved / 退货退款 refunded 都算整单已退
+$expectedRefund=one("SELECT COALESCE(ROUND(SUM(o.total_amount-o.discount_amount)*100),0) AS r FROM orders o
+    LEFT JOIN refund_requests r ON r.order_id=o.id LEFT JOIN after_sale_requests a ON a.order_id=o.id
+    WHERE o.shop_id=? AND o.status IN ('paid','shipped','completed','cancelled') AND o.created_at>=? AND o.created_at<?
+    AND (r.status='approved' OR a.status='refunded')",
+    [$shop,date('Y-m-01 00:00:00'),date('Y-m-d H:i:s',strtotime(date('Y-m-01').' +1 month'))]);
+check($csv[0]===['订单号','下单时间','支付时间','订单状态','商品合计（元）','优惠金额（元）','实付金额（元）','退款情况','运单号']
+    && (int)trim($summaryRow[1])===(int)$expected['n'] && $summaryRow[6]==="\t".money((int)$expected['paid'])
+    && $summaryRow[7]==="\t".money((int)$expectedRefund['r'])
+    && $lastRow[0]==='净销售额（实付 − 退款）' && $lastRow[1]==="\t".money((int)$expected['paid'] - (int)$expectedRefund['r']),
     'statement csv header and summary row correct');
 // ===== 邮箱验证码登录（注册/登录二合一）+ 企业/商户注册事务 =====
 require_once __DIR__.'/../lib/email_login.php';
@@ -1848,6 +1857,55 @@ $listSrc = file_get_contents(__DIR__ . '/../product_list.php');
 check(strpos($listSrc, "name=\"business_scope\"") !== false, 'product_list exposes business_scope input');
 check(strpos($listSrc, '店铺资料未完善') !== false, 'product_list shows profile-incomplete hint');
 check(strpos($listSrc, 'SET ship_from = ?, certifications = ?, business_scope = ?') !== false, 'shop profile save writes business_scope');
+// ===== 2026-12-17 P1：金额口径扣退款 / 低库存告警 / 线下退款登记 =====
+$p1Cat = (int)(one('SELECT id FROM categories LIMIT 1')['id'] ?? 0);
+check(low_stock_threshold() === 10, 'low stock threshold stays 10');
+query("INSERT INTO products(shop_id,title,price,stock,category_id,status,audit_status) VALUES(?, 'P1低库存测试品','9.90',5,?,1,'approved')", [$tShopId, $p1Cat]);
+$p1ProductId = (int)$conn->insert_id;
+$low = low_stock_products($tShopId, 5);
+check($low['count'] === 1 && (int)$low['items'][0]['id'] === $p1ProductId && (int)$low['items'][0]['stock'] === 5, 'low_stock_products picks in-stock row at/under threshold');
+query("UPDATE products SET stock=50 WHERE id=?", [$p1ProductId]);
+check(low_stock_products($tShopId, 5)['count'] === 0, 'low_stock_products ignores stock above threshold');
+query("UPDATE products SET stock=5 WHERE id=?", [$p1ProductId]);
+
+// 对账单口径：仅退款订单单列退款、并从净销售额中剔除
+query("INSERT INTO orders(order_no,user_id,total_amount,discount_amount,total_price,status,shop_id,stock_reserved,payment_method,paid_at,created_at) VALUES('QA-P1-OK',?,100.00,10.00,100.00,'paid',?,1,'demo',NOW(),NOW())", [$pcBuyer,$tShopId]);
+$qOkId = (int)$conn->insert_id;
+query("INSERT INTO orders(order_no,user_id,total_amount,discount_amount,total_price,status,shop_id,stock_reserved,payment_method,paid_at,created_at) VALUES('QA-P1-RF',?,50.00,0.00,50.00,'paid',?,1,'demo',NOW(),NOW())", [$pcBuyer,$tShopId]);
+$qRfId = (int)$conn->insert_id;
+query("INSERT INTO refund_requests(order_id,user_id,reason,status,processed_at) VALUES(?,?,'P1口径测试退款','approved',NOW())", [$qRfId,$pcBuyer]);
+$statement = shop_statement_rows($tShopId, date('Y-m'));
+check(in_array('退款情况', $statement[0], true), 'statement header exposes refund column');
+$rfRow = null;
+foreach ($statement as $stRow) { if (($stRow[0] ?? '') === 'QA-P1-RF') $rfRow = $stRow; }
+check($rfRow !== null && $rfRow[7] === '仅退款已退', 'statement marks approved refund order');
+$netRow = null;
+foreach ($statement as $stRow) { if (($stRow[0] ?? '') === '净销售额（实付 − 退款）') $netRow = $stRow; }
+check($netRow !== null && $netRow[1] === "\t".money(9000), 'statement net sales = paid minus refunded');
+$dashSrc = file_get_contents(__DIR__ . '/../shop_dashboard.php');
+check(strpos($dashSrc, 'aa.status=\'refunded\'') !== false, 'dashboard sales excludes refunded orders (incl. completed returns)');
+
+// 线下退款登记：demo 单拒绝、渠道校验、成功后关单+回补库存+留言留痕
+$_p1Sess = $_SESSION;
+$_SESSION = ['user_id' => $pcMerchUid, 'role' => 'merchant', 'csrf_token' => 'qa-csrf'];
+try { change_order($qOkId, $pcMerchUid, 'refund_offline', ['refund_channel' => '支付宝', 'refund_ref' => 'QA9999999']); check(false, 'demo order must not accept offline refund'); }
+catch (DomainException $e) { check(strpos($e->getMessage(), '演示支付订单') !== false, 'offline refund rejects demo-paid order'); }
+query("INSERT INTO orders(order_no,user_id,total_amount,discount_amount,total_price,status,shop_id,stock_reserved,payment_method,paid_at,created_at) VALUES('QA-P1-OFF',?,60.00,0.00,60.00,'paid',?,1,'alipay_sandbox',NOW(),NOW())", [$pcBuyer,$tShopId]);
+$qOffId = (int)$conn->insert_id;
+query("INSERT INTO order_items(order_id,product_id,price,quantity,product_title) VALUES(?,?,9.90,1,'P1低库存测试品')", [$qOffId,$p1ProductId]);
+query("INSERT INTO refund_requests(order_id,user_id,reason,status) VALUES(?,?,'P1线下退款测试','pending')", [$qOffId,$pcBuyer]);
+$stockBefore = (int)one('SELECT stock FROM products WHERE id=?', [$p1ProductId])['stock'];
+try { change_order($qOffId, $pcMerchUid, 'refund_offline', ['refund_channel' => '支', 'refund_ref' => 'QA9999999']); check(false, 'short channel must be rejected'); }
+catch (DomainException $e) { check(strpos($e->getMessage(), '退款渠道') !== false, 'offline refund validates channel length'); }
+change_order($qOffId, $pcMerchUid, 'refund_offline', ['refund_channel' => '支付宝', 'refund_ref' => 'QA20261217999']);
+$offOrder = one('SELECT status FROM orders WHERE id=?', [$qOffId]);
+$offRefund = one('SELECT status FROM refund_requests WHERE order_id=?', [$qOffId]);
+$offStock = (int)one('SELECT stock FROM products WHERE id=?', [$p1ProductId])['stock'];
+$offMsg = one("SELECT content FROM order_messages WHERE order_id=? AND sender_role='merchant' ORDER BY id DESC LIMIT 1", [$qOffId]);
+check($offOrder['status'] === 'cancelled' && $offRefund['status'] === 'approved', 'offline refund closes order and approves request');
+check($offStock === $stockBefore + 1, 'offline refund restores stock');
+check($offMsg && strpos($offMsg['content'], 'QA20261217999') !== false, 'offline refund leaves voucher trace in order messages');
+$_SESSION = $_p1Sess;
 echo "$assertions integration assertions passed. Test database: $testDb\n";
 // 成功即自清理：失败时走到这里之前就抛异常退出，临时库会保留供排查（30 天后由 scripts/cleanup_test_databases.php 兜底清理）
 $conn->select_db($source);

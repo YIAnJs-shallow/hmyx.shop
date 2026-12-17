@@ -66,7 +66,11 @@ foreach($orders as $order): $id=(int)$order['id']; ?>
 <?php if($order['return_express_no']): ?><p>退货物流：<?=h($order['return_express_company'])?> · <?=h($order['return_express_no'])?></p><?=action_button($id,'after_sale_receive','确认收货并处理退款')?><?php else: ?><p class="muted">等待买家寄回商品并填写退货物流</p><?php endif; ?>
 <?php elseif($order['after_sale_status']): ?><p class="notice">退货退款：<?=h(after_sale_status_name($order['after_sale_status']))?> · <?=h($order['after_sale_reason'])?></p>
 <?php endif; ?>
-<?php if($order['refund_status']==='pending'): ?><p class="notice">退款原因：<?=h($order['reason'])?></p><?=action_button($id,'refund_approve','批准演示退款')?><?=action_button($id,'refund_reject','拒绝退款')?>
+<?php if($order['refund_status']==='pending'): ?><p class="notice">退款原因：<?=h($order['reason'])?></p>
+<?php if(($order['payment_method'] ?? 'demo')==='demo'): ?><?=action_button($id,'refund_approve','批准演示退款')?>
+<?php else: ?><form class="row" method="post" action="order_action.php"><?=csrf_field()?><input type="hidden" name="order_id" value="<?=$id?>"><label>退款渠道 <input name="refund_channel" maxlength="50" placeholder="如：支付宝" required></label><label>退款流水号 <input name="refund_ref" maxlength="100" placeholder="渠道侧退款单号" required></label><button name="action" value="refund_offline">线下退款登记</button></form><p class="muted small">该单非演示支付，系统不会自动退款：请先在支付渠道完成退款，再在此登记渠道与流水号，系统会释放库存并通知买家。</p>
+<?php endif; ?>
+<?=action_button($id,'refund_reject','拒绝退款')?>
 <?php elseif($order['status']==='paid'): ?><form class="row" method="post" action="order_action.php"><?=csrf_field()?><input type="hidden" name="order_id" value="<?=$id?>"><label>快递公司 <input name="express_company" maxlength="50" required></label><label>运单号 <input name="express_no" pattern="[A-Za-z0-9-]{5,100}" maxlength="100" required></label><button name="action" value="ship">确认发货</button></form><?php endif; ?>
 <?php if($order['express_no']): ?><a href="express_detail.php?order_id=<?=$id?>"><?=h($order['express_company'])?> <?=h($order['express_no'])?></a><?php endif; ?>
 <p><a href="order_messages.php?order_id=<?=$id?>">订单留言<?php if(!empty($unreadMessages[$id])): ?>（<?=(int)$unreadMessages[$id]?> 条新留言）<?php endif; ?></a></p></section>

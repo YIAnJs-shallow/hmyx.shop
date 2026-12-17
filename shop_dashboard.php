@@ -6,22 +6,36 @@ if (($_SESSION['role'] ?? '')!=='merchant') { http_response_code(403); exit('仅
 $shop=one('SELECT * FROM shops WHERE user_id=? AND status=1',[$userId]);
 if(!$shop) { http_response_code(403); exit('未找到有效店铺，无法查看经营看板。'); }
 $shopId=(int)$shop['id'];
-$validStatuses="status IN ('paid','shipped','completed')";
+// 口径：计入销售额的订单只算 paid/shipped/completed，且必须未发生退款
+// 仅退款 → refund_requests.status='approved'（订单已置 cancelled，下面一句兜底老数据）
+// 退货退款 → after_sale_requests.status='refunded'（completed 订单保持完成态，必须单独排除）
+$validStatuses="o.status IN ('paid','shipped','completed')";
+$notRefunded="NOT EXISTS(SELECT 1 FROM refund_requests rr WHERE rr.order_id=o.id AND rr.status='approved')
+    AND NOT EXISTS(SELECT 1 FROM after_sale_requests aa WHERE aa.order_id=o.id AND aa.status='refunded')";
+$isRefunded="(EXISTS(SELECT 1 FROM refund_requests rr2 WHERE rr2.order_id=o.id AND rr2.status='approved')
+    OR EXISTS(SELECT 1 FROM after_sale_requests aa2 WHERE aa2.order_id=o.id AND aa2.status='refunded'))";
 
-// 近 30 日按日汇总：订单数与销售额（total_amount - discount_amount，分）
+// 近 30 日按日汇总：订单数与销售额（total_amount - discount_amount，分；已扣退款单）
 $days=[]; // d => ['count'=>, 'amount_cents'=>]
 for($i=29;$i>=0;$i--) $days[date('Y-m-d',strtotime("-$i day"))]=['count'=>0,'amount_cents'=>0];
-$daily=rows("SELECT DATE(COALESCE(paid_at,created_at)) AS d,COUNT(*) AS n,ROUND(SUM(total_amount-discount_amount)*100) AS amount_cents
-    FROM orders WHERE shop_id=? AND $validStatuses AND COALESCE(paid_at,created_at) >= CURDATE()-INTERVAL 29 DAY GROUP BY d",[$shopId]);
+$daily=rows("SELECT DATE(COALESCE(o.paid_at,o.created_at)) AS d,COUNT(*) AS n,ROUND(SUM(o.total_amount-o.discount_amount)*100) AS amount_cents
+    FROM orders o WHERE o.shop_id=? AND $validStatuses AND $notRefunded AND COALESCE(o.paid_at,o.created_at) >= CURDATE()-INTERVAL 29 DAY GROUP BY d",[$shopId]);
 foreach($daily as $row){ $d=(string)$row['d']; if(isset($days[$d])) $days[$d]=['count'=>(int)$row['n'],'amount_cents'=>(int)$row['amount_cents']]; }
 $totalOrders30=array_sum(array_column($days,'count'));
 $totalSales30=array_sum(array_column($days,'amount_cents'));
 $maxDaily=max(1,max(array_column($days,'amount_cents')));
 
-// 商品维度：按销量 Top 5 与 Bottom 5
+// 近 30 日已退款金额（整单退款口径，与上面扣除的金额严格对称）
+$refundAmount30=(int)(one("SELECT ROUND(SUM(o.total_amount-o.discount_amount)*100) AS c FROM orders o
+    WHERE o.shop_id=? AND $isRefunded AND COALESCE(o.paid_at,o.created_at) >= CURDATE()-INTERVAL 29 DAY",[$shopId])['c'] ?? 0);
+
+// 低库存预警（阈值见 low_stock_threshold()，看板与商品列表共用）
+$lowStock=low_stock_products($shopId, 5);
+
+// 商品维度：按销量 Top 5 与 Bottom 5（同样剔除退款单，退货回补的商品不再计入销量）
 $soldRows=rows("SELECT COALESCE(NULLIF(i.product_title,''),p.title,'历史商品') AS title,SUM(i.quantity) AS sold
     FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN products p ON p.id=i.product_id
-    WHERE o.shop_id=? AND o.$validStatuses GROUP BY i.product_id,COALESCE(NULLIF(i.product_title,''),p.title,'历史商品') ORDER BY sold DESC,i.product_id ASC",[$shopId]);
+    WHERE o.shop_id=? AND $validStatuses AND $notRefunded GROUP BY i.product_id,COALESCE(NULLIF(i.product_title,''),p.title,'历史商品') ORDER BY sold DESC,i.product_id ASC",[$shopId]);
 $top=array_slice($soldRows,0,5);
 // 不足 5 个时直接取现有末尾；Bottom 为销量最低的 5 个（销量相同时按商品 id 升序与 Top 对齐）
 $bottom=$soldRows?array_slice($soldRows,-(min(5,count($soldRows))),null,true):[];
@@ -46,7 +60,7 @@ echo '<p><a href="product_list.php">返回店铺管理</a> · <a href="shop_expo
 ?>
 <section class="card"><h2>近 30 日概览</h2>
 <div class="grid">
-<div><h3>销售额（30 日）</h3><p class="price">¥ <?=h(money($totalSales30))?></p></div>
+<div><h3>销售额（30 日）</h3><p class="price">¥ <?=h(money($totalSales30))?></p><small>已扣退款 ¥<?=h(money($refundAmount30))?></small></div>
 <div><h3>订单数（30 日）</h3><p class="stat"><?=($totalOrders30)?></p></div>
 <div><h3>商品评分</h3><p class="stat"><?=h($reviewCount?number_format($avgRating,1):'暂无')?><?=($reviewCount?' 分':'')?></p><small><?=($reviewCount)?> 条评价</small></div>
 <div><h3>退款率（30 日）</h3><p class="stat"><?=h(number_format($refundRate,1))?>%</p><small>退款/售后 <?=($refundCount30)?> 单 · 支付 <?=($totalOrders30)?> 单</small></div>
@@ -65,5 +79,17 @@ echo '<p><a href="product_list.php">返回店铺管理</a> · <a href="shop_expo
 <section class="card"><h2>售后待处理</h2>
 <p>待处理退款申请：<strong><?=($pendingRefunds)?></strong> 单<?php if($pendingRefunds): ?> · <a href="admin_orders.php?status=paid">去处理</a><?php endif; ?></p>
 <p>待处理退货退款：<strong><?=($pendingAfterSales)?></strong> 单<?php if($pendingAfterSales): ?> · <a href="admin_orders.php?status=all">去处理</a><?php endif; ?></p>
+</section>
+
+<section class="card"><h2>库存预警</h2>
+<?php if($lowStock['count']===0): ?>
+<p class="muted">暂无库存低于 <?=(int)$lowStock['threshold']?> 件的在售商品。</p>
+<?php else: ?>
+<p>库存 ≤<?=(int)$lowStock['threshold']?> 件的在售商品：<strong><?=(int)$lowStock['count']?></strong> 件 · <a href="product_list.php">去补货</a></p>
+<table><tr><th>商品</th><th>库存</th></tr>
+<?php foreach($lowStock['items'] as $item): ?><tr><td><?=h($item['title'])?></td><td><?=(int)$item['stock']?></td></tr><?php endforeach; ?>
+</table>
+<?php if($lowStock['count'] > count($lowStock['items'])): ?><p class="muted">仅列出库存最低的 <?=count($lowStock['items'])?> 件。</p><?php endif; ?>
+<?php endif; ?>
 </section>
 <?php page_end(); ?>

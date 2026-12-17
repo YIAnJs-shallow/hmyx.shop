@@ -3,6 +3,19 @@
 
 
 // ===== 商品浏览足迹：登录用户浏览详情页时记录（未登录 userId=0 不写入；失败仅记日志，不影响页面渲染） =====
+// ===== 低库存阈值（集中定义：看板预警与商品列表标红共用同一口径） =====
+function low_stock_threshold() { return 10; }
+
+// 本店低库存商品：只统计在售（status=1），按库存升序取前 N 条；返回 ['count'=>总数, 'items'=>明细]
+function low_stock_products($shopId, $limit = 5) {
+    $threshold = low_stock_threshold();
+    $count = (int)one('SELECT COUNT(*) c FROM products WHERE shop_id=? AND status=1 AND stock<=?', [(int)$shopId, $threshold])['c'];
+    $items = $count
+        ? rows('SELECT id, title, stock FROM products WHERE shop_id=? AND status=1 AND stock<=? ORDER BY stock ASC, id ASC LIMIT '.(int)$limit, [(int)$shopId, $threshold])
+        : [];
+    return ['count' => $count, 'items' => $items, 'threshold' => $threshold];
+}
+
 function record_browsing($userId, $productId) {
     if ((int)$userId <= 0 || (int)$productId <= 0) return false;
     try {

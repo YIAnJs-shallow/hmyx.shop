@@ -317,6 +317,8 @@ foreach ($products as $p) {
                                     <?php endif; ?>
                                     <?php if (intval($p['stock']) <= 0): ?>
                                         <span class="badge bg-danger ms-1">缺货</span>
+                                    <?php elseif (intval($p['stock']) <= low_stock_threshold()): ?>
+                                        <span class="badge bg-warning text-dark ms-1">库存偏低</span>
                                     <?php endif; ?>
                                     <?php if ($as === 'pending'): ?>
                                         <div class="text-warning small mt-1"><i class="bi bi-clock"></i> 商品正在等待管理员审核，通过后才会在前台展示。</div>
