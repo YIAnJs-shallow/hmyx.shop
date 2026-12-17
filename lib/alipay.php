@@ -7,7 +7,9 @@ if (!defined('ALIPAY_SANDBOX_APP_ID')) {
     if (is_file($alipaySecretsPath)) require_once $alipaySecretsPath;
 }
 // 站点对外地址（含中文域名的 punycode 形式），用于 return_url / notify_url
-define('ALIPAY_SITE_BASE', 'https://xn--4oq564b47zxtj');
+// 可在 secrets.php 里先定义 ALIPAY_SITE_BASE 覆盖：本地沙箱联调时填 http://localhost/my_project，
+// 回跳能落到本机；notify 是服务器到服务器回调，localhost 收不到，只能靠 return_url 走通本地验证
+if (!defined('ALIPAY_SITE_BASE')) define('ALIPAY_SITE_BASE', 'https://xn--4oq564b47zxtj');
 
 function alipay_private_key_resource() {
     $key = trim(ALIPAY_APP_PRIVATE_KEY);
