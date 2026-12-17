@@ -918,3 +918,37 @@ body.sky-bg :is(.btn-reject):hover { box-shadow: 0 12px 26px -14px rgba(239, 68,
         transform: translateY(-1px);
     }
 }
+
+/* 33. 后台面板玻璃化：原来面板 90% 不透明，把正在流动的极光/波浪整片挡住，
+   看上去就像一张静态壁纸。这里改成半透玻璃，让背景的波浪从面板后面透出来 */
+body.admin-body #sky-canvas { opacity: 1; }
+
+body.admin-body .admin-nav {
+    background: rgba(8, 12, 24, 0.82) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+body.admin-body :is(.dash-card, .dash-section, .card, .crud-table, .admin-empty) {
+    background:
+        radial-gradient(120% 80% at 50% -20%, rgba(255, 255, 255, 0.08), transparent 62%),
+        linear-gradient(158deg, rgba(255, 255, 255, 0.05) 0%, rgba(11, 17, 32, 0.42) 55%, rgba(6, 10, 20, 0.52) 100%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 12px 32px -16px rgba(2, 6, 23, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+body.admin-body .crud-table th {
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: #cbd5e1;
+}
+body.admin-body .crud-table tr:hover { background-color: rgba(255, 255, 255, 0.04) !important; }
+body.admin-body .crud-table td { border-bottom-color: rgba(255, 255, 255, 0.07) !important; }
+
+@supports not ((-webkit-backdrop-filter: blur(2px)) or (backdrop-filter: blur(2px))) {
+    body.admin-body :is(.dash-card, .dash-section, .card, .crud-table, .admin-empty) {
+        background: rgba(10, 16, 30, 0.92) !important;
+    }
+}

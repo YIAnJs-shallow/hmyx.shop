@@ -133,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     <link href="assets/vendor/bootstrap5/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.css">
     <!-- 深空星空皮肤（2026-12-17 与登录页统一背景） -->
-    <link rel="stylesheet" href="css/sky-theme.css?v=25">
+    <link rel="stylesheet" href="css/sky-theme.css?v=26">
     <style>
         body { background-color: #f8f9fa; }
         .main-container { max-width: 800px; margin: 30px auto; }
