@@ -17,7 +17,7 @@ $refundWhere = ['1=1'];
 $afterWhere = ['1=1'];
 $refundParams = [];
 $afterParams = [];
-if ($status !== '' && in_array($status, ['pending', 'approved', 'rejected', 'received', 'refunded'], true)) {
+if ($status !== '' && in_array($status, ['pending', 'refunding', 'approved', 'refund_failed', 'rejected', 'received', 'refunded'], true)) {
     $refundWhere[] = 'r.status=?';
     $refundParams[] = $status;
     $afterWhere[] = 'a.status=?';
@@ -39,12 +39,12 @@ if ($kw !== '') {
     $afterParams[] = $kwLike;
 }
 
-$refundSql = "SELECT 'refund' AS kind, r.id, r.order_id, r.reason, r.status, r.created_at, r.processed_at,
+$refundSql = "SELECT 'refund' AS kind, r.id, r.order_id, r.reason, r.status, r.created_at, r.processed_at, r.last_error,
         NULL AS return_express_company, NULL AS return_express_no,
         o.order_no, o.status AS order_status, o.payment_method, o.paid_cents, u.username
     FROM refund_requests r JOIN orders o ON o.id=r.order_id LEFT JOIN users u ON u.id=r.user_id
     WHERE " . implode(' AND ', $refundWhere);
-$afterSql = "SELECT 'after_sale' AS kind, a.id, a.order_id, a.reason, a.status, a.created_at, a.processed_at,
+$afterSql = "SELECT 'after_sale' AS kind, a.id, a.order_id, a.reason, a.status, a.created_at, a.processed_at, NULL AS last_error,
         a.return_express_company, a.return_express_no,
         o.order_no, o.status AS order_status, o.payment_method, o.paid_cents, u.username
     FROM after_sale_requests a JOIN orders o ON o.id=a.order_id LEFT JOIN users u ON u.id=a.user_id
@@ -71,7 +71,7 @@ $count = (int)one($countSql, $countParams)['n'];
 $tickets = rows($listSql, $listParams);
 $pendingCount = (int)one("SELECT (SELECT COUNT(*) FROM refund_requests WHERE status='pending') + (SELECT COUNT(*) FROM after_sale_requests WHERE status='pending') AS n")['n'];
 
-$statusLabels = ['pending' => '待处理', 'approved' => '已同意/待寄回', 'rejected' => '已驳回', 'received' => '已收货待退款', 'refunded' => '已退款'];
+$statusLabels = ['pending' => '待处理', 'refunding' => '渠道处理中', 'approved' => '已同意/已退款', 'refund_failed' => '渠道退款失败', 'rejected' => '已驳回', 'received' => '已收货待退款', 'refunded' => '已退款'];
 $kindLabels = ['refund' => '仅退款', 'after_sale' => '退货退款'];
 $orderStatusLabels = ['pending' => '待支付', 'paid' => '已支付', 'shipped' => '已发货', 'completed' => '已完成', 'cancelled' => '已取消'];
 $canHandle = admin_has_permission('order.refund');
@@ -153,6 +153,11 @@ require __DIR__ . '/inc/header.php';
             <?php elseif ($t['status'] === 'pending' && $t['kind'] === 'refund'): ?>
                 <?= refund_action_form($t['order_id'], 'refund_approve', '同意退款', '同意后订单将关闭并回补库存，确认？') ?>
                 <?= refund_action_form($t['order_id'], 'refund_reject', '驳回') ?>
+            <?php elseif ($t['status'] === 'refunding'): ?>
+                <span style="color:#94a3b8;font-size:.82rem;">渠道退款处理中，稍后刷新查看</span>
+            <?php elseif ($t['status'] === 'refund_failed'): ?>
+                <div style="color:#fca5a5;font-size:.82rem;margin-bottom:4px;"><?= h((string)($t['last_error'] ?? '渠道退款未成功')) ?></div>
+                <?= refund_action_form($t['order_id'], 'refund_approve', '重试渠道退款') ?>
             <?php elseif ($t['status'] === 'pending' && $t['kind'] === 'after_sale'): ?>
                 <?= refund_action_form($t['order_id'], 'after_sale_approve', '同意退货') ?>
                 <?= refund_action_form($t['order_id'], 'after_sale_reject', '驳回') ?>

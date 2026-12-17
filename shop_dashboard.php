@@ -74,6 +74,18 @@ echo '</nav>';
 <div><h3>退款率（<?=$rangeDays?> 日）</h3><p class="stat"><?=h(number_format($refundRate,1))?>%</p><small>退款/售后 <?=($refundCount30)?> 单 · 支付 <?=($totalOrders30)?> 单</small></div>
 </div></section>
 
+<section class="card"><h2>结算概览 <a class="muted small" href="shop_settlements.php">查看结算单 ›</a></h2>
+<?php
+$settlePending=settle_pending_totals($shopId);
+$settleTotals=settlement_totals($shopId);
+?>
+<div class="grid">
+<div><h3>可结算</h3><p class="price">¥ <?=h(money($settlePending['net_cents']))?></p><small><?=(int)$settlePending['count']?> 单 · 已过 7 天售后期、未进结算单</small></div>
+<div><h3>待确认/待打款</h3><p class="stat">¥ <?=h(money($settleTotals['pending']['total'] + $settleTotals['confirmed']['total']))?></p><small>待确认 <?=(int)$settleTotals['pending']['n']?> 张 · 待打款 <?=(int)$settleTotals['confirmed']['n']?> 张</small></div>
+<div><h3>已打款</h3><p class="stat">¥ <?=h(money($settleTotals['paid']['total']))?></p><small><?=(int)$settleTotals['paid']['n']?> 张结算单</small></div>
+<div><h3>平台佣金</h3><p class="stat">¥ <?=h(money((int)one("SELECT COALESCE(SUM(commission_cents),0) AS c FROM orders WHERE shop_id=? AND status IN ('paid','shipped','completed')",[$shopId])['c']))?></p><small>费率 <?=h((string)shop_commission_rate($shopId))?>% · 已付订单累计</small></div>
+</div></section>
+
 <section class="card"><h2>近 <?=$rangeDays?> 日销售额趋势</h2>
 <?php if($totalSales30>0): ?><div class="bars"><?php foreach($days as $d=>$day): ?><div class="bar-item"><small class="bar-label"><?=h(substr($d,5))?></small><div class="bar" title="<?=h($d)?> · 销售额 ¥<?=h(money($day['amount_cents']))?> · <?=((int)$day['count'])?> 单" style="width:<?=($day['amount_cents']>0?max(2,(int)round($day['amount_cents']/$maxDaily*100)):0)?>%"></div></div><?php endforeach; ?></div>
 <p class="muted">柱宽按日销售额归一化，悬停可查看日期、金额与单数。</p>

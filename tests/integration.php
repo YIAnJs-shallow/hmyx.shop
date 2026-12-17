@@ -356,9 +356,15 @@ $expectedRefund=one("SELECT COALESCE(ROUND(SUM(o.total_amount-o.discount_amount)
     WHERE o.shop_id=? AND o.status IN ('paid','shipped','completed','cancelled') AND o.created_at>=? AND o.created_at<?
     AND (r.status='approved' OR a.status='refunded')",
     [$shop,date('Y-m-01 00:00:00'),date('Y-m-d H:i:s',strtotime(date('Y-m-01').' +1 month'))]);
-check($csv[0]===['订单号','下单时间','支付时间','订单状态','商品合计（元）','优惠金额（元）','实付金额（元）','退款情况','运单号']
+$expectedCommission=one("SELECT COALESCE(SUM(o.commission_cents),0) AS c FROM orders o
+    LEFT JOIN refund_requests r ON r.order_id=o.id LEFT JOIN after_sale_requests a ON a.order_id=o.id
+    WHERE o.shop_id=? AND o.status IN ('paid','shipped','completed','cancelled') AND o.created_at>=? AND o.created_at<?
+    AND o.paid_at IS NOT NULL AND (r.status IS NULL OR r.status<>'approved') AND (a.status IS NULL OR a.status<>'refunded')",
+    [$shop,date('Y-m-01 00:00:00'),date('Y-m-d H:i:s',strtotime(date('Y-m-01').' +1 month'))]);
+check($csv[0]===['订单号','下单时间','支付时间','订单状态','商品合计（元）','优惠金额（元）','实付金额（元）','佣金（元）','退款情况','运单号']
     && (int)trim($summaryRow[1])===(int)$expected['n'] && $summaryRow[6]==="\t".money((int)$expected['paid'])
-    && $summaryRow[7]==="\t".money((int)$expectedRefund['r'])
+    && $summaryRow[7]==="\t".money((int)$expectedCommission['c'])
+    && $summaryRow[8]==="\t".money((int)$expectedRefund['r'])
     && $lastRow[0]==='净销售额（实付 − 退款）' && $lastRow[1]==="\t".money((int)$expected['paid'] - (int)$expectedRefund['r']),
     'statement csv header and summary row correct');
 // ===== 邮箱验证码登录（注册/登录二合一）+ 企业/商户注册事务 =====
@@ -1847,7 +1853,7 @@ $paidNotice = one('SELECT title, body FROM user_notifications WHERE user_id=? OR
 check($paidNotice && $paidNotice['title'] === '新订单待发货', 'paid order notifies merchant with 待发货 title');
 check($paidNotice && strpos($paidNotice['body'], '199.00') !== false && strpos($paidNotice['body'], 'QA20261217001') !== false, 'paid order notice carries amount and order_no');
 $orderSrc = file_get_contents(__DIR__ . '/../lib/order.php');
-check(substr_count($orderSrc, 'notify_shop_owner(') === 3, 'paid helper + refund + after_sale branches notify merchant');
+check(substr_count($orderSrc, 'notify_shop_owner(') === 4, 'paid helper + refund/fail/after_sale branches notify merchant');
 $reviewSrc = file_get_contents(__DIR__ . '/../review.php');
 check(strpos($reviewSrc, 'notify_shop_owner') !== false, 'review.php notifies shop owner');
 $auditNotifySrc = file_get_contents(__DIR__ . '/../admin/product_audit.php');
@@ -1878,7 +1884,7 @@ $statement = shop_statement_rows($tShopId, date('Y-m'));
 check(in_array('退款情况', $statement[0], true), 'statement header exposes refund column');
 $rfRow = null;
 foreach ($statement as $stRow) { if (($stRow[0] ?? '') === 'QA-P1-RF') $rfRow = $stRow; }
-check($rfRow !== null && $rfRow[7] === '仅退款已退', 'statement marks approved refund order');
+check($rfRow !== null && $rfRow[8] === '仅退款已退', 'statement marks approved refund order');
 $netRow = null;
 foreach ($statement as $stRow) { if (($stRow[0] ?? '') === '净销售额（实付 − 退款）') $netRow = $stRow; }
 check($netRow !== null && $netRow[1] === "\t".money(9000), 'statement net sales = paid minus refunded');
@@ -1927,6 +1933,78 @@ if ($qForeignProduct) {
     catch (DomainException $e) { check(strpos($e->getMessage(), '仅限在所属店铺') !== false, 'merchant coupon rejects foreign-shop product at consume time'); }
 }
 check((bool)one('SELECT id FROM coupons WHERE shop_id IS NULL AND active=1 LIMIT 1'), 'platform coupons untouched by merchant coupon change');
+
+// ===== 2026-12-17 S1/S2：佣金快照 + 结算单（售后期闸门 / 幂等 / 恒等式）=====
+putenv('SHOP_DEMO_PAYMENT=1');
+$stBuyer = insert_user('qa_settle_buyer', 'user');
+query("INSERT INTO user_addresses(user_id,receiver_name,receiver_phone,receiver_address,is_default) VALUES(?,'结算买家','13800000009','测试省测试市结算地址',1)", [$stBuyer]);
+$stAddress = (int)$conn->insert_id;
+$stShop = $tShopId;
+$_SESSION = ['user_id' => $stBuyer, 'role' => 'user', 'csrf_token' => 'qa-csrf'];
+$stOrderId = (int)create_orders($stBuyer, $p1ProductId, 1, $stAddress, 'settle-order')[0];
+query('UPDATE shops SET commission_rate=5.00 WHERE id=?', [$stShop]);
+change_order($stOrderId, $stBuyer, 'pay');
+$stPaid = one('SELECT total_amount,discount_amount,points_discount_cents,member_discount_cents,commission_rate,commission_cents,settle_status FROM orders WHERE id=?', [$stOrderId]);
+$stBase = (int)round(((float)$stPaid['total_amount'] - (float)$stPaid['discount_amount']) * 100) - (int)$stPaid['points_discount_cents'] - (int)$stPaid['member_discount_cents'];
+check((float)$stPaid['commission_rate'] === 5.0, 'commission rate snapshot written on payment');
+check((int)$stPaid['commission_cents'] === (int)round($stBase * 5 / 100), 'commission cents = paid base × rate');
+check($stPaid['settle_status'] === 'pending', 'paid order enters pending settlement');
+// 完成订单并把完成时间回填到 8 天前（过 7 天售后期）
+$_SESSION['role'] = 'merchant';
+change_order($stOrderId, $pcMerchUid, 'ship', ['express_company' => '测试快递', 'express_no' => 'TESTSETTLE01']);
+$_SESSION['role'] = 'user';
+change_order($stOrderId, $stBuyer, 'receive');
+query('UPDATE orders SET completed_at=NOW()-INTERVAL 8 DAY WHERE id=?', [$stOrderId]);
+$stMonth = date('Y-m', strtotime('-8 day'));
+$stGen = settlement_generate($stShop, $stMonth);
+$stRow = one('SELECT * FROM settlements WHERE id=?', [$stGen['id']]);
+check((int)$stRow['commission_cents'] >= (int)$stPaid['commission_cents'], 'settlement includes this order commission');
+check((int)$stRow['net_cents'] === (int)$stRow['gross_cents'] - (int)$stRow['commission_cents'] + (int)$stRow['adjust_cents'], 'settlement identity net = gross - commission + adjust');
+check(one('SELECT settle_status FROM orders WHERE id=?', [$stOrderId])['settle_status'] === 'settled', 'order flagged settled after generation');
+$stGen2 = settlement_generate($stShop, $stMonth);
+check($stGen2['existed'] === true && (int)$stGen2['id'] === (int)$stGen['id'], 'settlement generation is idempotent per shop+month');
+// 售后期内的新完成单不进可结算
+$stFreshId = (int)create_orders($stBuyer, $p1ProductId, 1, $stAddress, 'settle-fresh')[0];
+change_order($stFreshId, $stBuyer, 'pay');
+$_SESSION['role'] = 'merchant';
+change_order($stFreshId, $pcMerchUid, 'ship', ['express_company' => '测试快递', 'express_no' => 'TESTSETTLE02']);
+$_SESSION['role'] = 'user';
+change_order($stFreshId, $stBuyer, 'receive');
+check((int)settle_pending_totals($stShop)['count'] === 0, 'orders inside 7-day window stay out of settlement');
+// 退款单退出结算
+$stRefundId = (int)create_orders($stBuyer, $p1ProductId, 1, $stAddress, 'settle-refund')[0];
+change_order($stRefundId, $stBuyer, 'pay');
+change_order($stRefundId, $stBuyer, 'refund', ['reason' => '结算口径测试退款']);
+$_SESSION['role'] = 'merchant';
+change_order($stRefundId, $pcMerchUid, 'refund_approve');
+check(one('SELECT settle_status FROM orders WHERE id=?', [$stRefundId])['settle_status'] === 'none', 'refunded order leaves settlement');
+// 对账单新增佣金列与净结算行
+$stStatement = shop_statement_rows($stShop, $stMonth);
+check(in_array('佣金（元）', $stStatement[0], true), 'statement carries commission column');
+check(in_array('净结算（净销售额 − 佣金）', array_column($stStatement, 0), true), 'statement carries net settlement row');
+// ===== 2026-12-17 R1/R2：真实渠道退款状态机（无沙箱密钥即失败态，可重试且幂等号复用）=====
+query("INSERT INTO orders(order_no,user_id,total_amount,discount_amount,total_price,status,shop_id,stock_reserved,payment_method,paid_cents,paid_at,created_at)
+    VALUES('QA-RF-STATE',?,50.00,0.00,50.00,'paid',?,0,'alipay_sandbox',5000,NOW(),NOW())", [$stBuyer, $stShop]);
+$rfStateId = (int)$conn->insert_id;
+query("INSERT INTO refund_requests(order_id,user_id,reason,status) VALUES(?,?,'渠道退款状态机测试','pending')", [$rfStateId, $stBuyer]);
+$rfId = (int)$conn->insert_id;
+$_SESSION = ['user_id' => $pcMerchUid, 'role' => 'merchant', 'csrf_token' => 'qa-csrf'];
+try { change_order($rfStateId, $pcMerchUid, 'refund_approve'); check(false, 'channel refund without sandbox keys must not report success'); }
+catch (DomainException $e) { check(strpos($e->getMessage(), '待重试') !== false, 'channel refund failure is reported as retryable'); }
+$rfRow1 = one('SELECT status,out_request_no,last_error,attempt_count FROM refund_requests WHERE id=?', [$rfId]);
+check($rfRow1['status'] === 'refund_failed', 'failed channel refund lands in refund_failed (not stuck in refunding)');
+check($rfRow1['attempt_count'] === 1 && $rfRow1['out_request_no'] === 'QA-RF-STATE-R'.$rfId, 'first attempt stores idempotent out_request_no');
+check((string)$rfRow1['last_error'] !== '', 'failed attempt records last_error for merchant');
+check(one('SELECT status FROM orders WHERE id=?', [$rfStateId])['status'] === 'paid', 'order stays paid until channel refund succeeds');
+$rfNotice = one("SELECT title FROM user_notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", [$pcMerchUid]);
+check($rfNotice && $rfNotice['title'] === '渠道退款失败', 'merchant notified when channel refund fails');
+// 重试：refund_failed 允许再次发起，幂等号复用，尝试次数累加
+try { change_order($rfStateId, $pcMerchUid, 'refund_approve'); check(false, 'retry still fails without sandbox keys'); }
+catch (DomainException $e) { check(true, 'retry path reachable from refund_failed'); }
+$rfRow2 = one('SELECT status,out_request_no,attempt_count FROM refund_requests WHERE id=?', [$rfId]);
+check($rfRow2['attempt_count'] === 2 && $rfRow2['out_request_no'] === $rfRow1['out_request_no'], 'retry reuses out_request_no and bumps attempt_count');
+check(strpos((string)file_get_contents(__DIR__.'/../scripts/cron_refund_reconcile.php'), 'refund_failed') !== false, 'reconcile cron scans refund_failed');
+check(strpos((string)file_get_contents(__DIR__.'/../scripts/cron_refund_reconcile.php'), 'refunding') !== false, 'reconcile cron rescues stuck refunding');
 $_SESSION = $_p1Sess;
 echo "$assertions integration assertions passed. Test database: $testDb\n";
 // 成功即自清理：失败时走到这里之前就抛异常退出，临时库会保留供排查（30 天后由 scripts/cleanup_test_databases.php 兜底清理）

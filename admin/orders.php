@@ -11,7 +11,7 @@ if($focusOrderId>0){$where.=' AND o.id=?'; $params[]=$focusOrderId; $status='all
 if($status!=='all') {$where.=' AND o.status=?'; $params[]=$status;}
 $page=max(1,(int)($_GET['page'] ?? 1)); $offset=($page-1)*15;
 $count=one('SELECT COUNT(*) AS n FROM orders o WHERE '.$where,$params)['n'];
-$orders=rows('SELECT o.*,r.status AS refund_status,r.reason,r.refund_channel,r.refund_ref,r.processed_at AS refund_processed_at,a.status AS after_sale_status,a.reason AS after_sale_reason FROM orders o LEFT JOIN refund_requests r ON r.order_id=o.id LEFT JOIN after_sale_requests a ON a.order_id=o.id WHERE '.$where.' ORDER BY o.id DESC LIMIT 15 OFFSET '.$offset,$params);
+$orders=rows('SELECT o.*,r.status AS refund_status,r.reason,r.refund_channel,r.refund_ref,r.out_request_no,r.last_error,r.attempt_count,r.processed_at AS refund_processed_at,a.status AS after_sale_status,a.reason AS after_sale_reason FROM orders o LEFT JOIN refund_requests r ON r.order_id=o.id LEFT JOIN after_sale_requests a ON a.order_id=o.id WHERE '.$where.' ORDER BY o.id DESC LIMIT 15 OFFSET '.$offset,$params);
 $unreadMessages=order_message_unread_counts(array_column($orders,'id'),'admin');
 require __DIR__.'/inc/header.php';
 echo '<p><a href="index.php">返回后台首页</a></p><nav class="tabs">'; foreach($states as $key=>$label) echo '<a class="'.($status===$key?'active':'').'" href="?status='.$key.'">'.$label.'</a>'; echo '</nav>';
@@ -27,10 +27,13 @@ foreach($orders as $order): $id=(int)$order['id']; ?>
 <?php endif; ?>
 <?php if($order['refund_status']==='pending'): ?><p class="notice">退款原因：<?=h($order['reason'])?></p>
 <?php if(($order['payment_method'] ?? 'demo')==='demo'): ?><?=backend_order_button($id,'refund_approve','批准演示退款')?>
-<?php elseif(admin_has_permission('order.refund')): ?><form class="row" method="post" action="order_action.php"><?=csrf_field()?><input type="hidden" name="order_id" value="<?=$id?>"><label>退款渠道 <input name="refund_channel" maxlength="50" placeholder="如：支付宝" required></label><label>退款流水号 <input name="refund_ref" maxlength="100" placeholder="渠道侧退款单号" required></label><button name="action" value="refund_offline">线下退款登记</button></form><p class="muted small">该单非演示支付，系统不会自动退款：请先在支付渠道完成退款，再在此登记渠道与流水号。</p>
+<?php elseif(admin_has_permission('order.refund')): ?><?=backend_order_button($id,'refund_approve','发起渠道退款（支付宝）')?>
+<details><summary>渠道退款失败？改为线下登记</summary><form class="row" method="post" action="order_action.php"><?=csrf_field()?><input type="hidden" name="order_id" value="<?=$id?>"><label>退款渠道 <input name="refund_channel" maxlength="50" placeholder="如：支付宝" required></label><label>退款流水号 <input name="refund_ref" maxlength="100" placeholder="渠道侧退款单号" required></label><button name="action" value="refund_offline">线下退款登记</button></form></details>
 <?php endif; ?>
 <?=backend_order_button($id,'refund_reject','拒绝退款')?>
-<?php elseif($order['refund_status']==='approved' && ($order['refund_channel'] ?? '')!==''): ?><p class="notice">线下退款已办理：<?=h($order['refund_channel'])?> · 流水号 <?=h($order['refund_ref'])?><?=($order['refund_processed_at']?' · '.h($order['refund_processed_at']):'')?></p>
+<?php elseif($order['refund_status']==='refunding'): ?><p class="notice">渠道退款处理中：已提交支付渠道，幂等号 <?=h((string)($order['out_request_no'] ?? ''))?>，稍后刷新查看。</p>
+<?php elseif($order['refund_status']==='refund_failed'): ?><p class="notice error">渠道退款未成功：<?=h((string)($order['last_error'] ?? ''))?>（已尝试 <?=(int)($order['attempt_count'] ?? 0)?> 次）</p><?=backend_order_button($id,'refund_approve','重试渠道退款')?>
+<?php elseif($order['refund_status']==='approved' && ($order['refund_channel'] ?? '')!==''): ?><p class="notice">退款已办理：<?=h($order['refund_channel'])?> · 流水号 <?=h($order['refund_ref'])?><?=($order['refund_processed_at']?' · '.h($order['refund_processed_at']):'')?></p>
 <?php elseif($order['status']==='paid' && admin_has_permission('order.ship')): ?><form class="row" method="post" action="order_action.php"><?=csrf_field()?><input type="hidden" name="order_id" value="<?=$id?>"><label>快递公司 <input name="express_company" maxlength="50" required></label><label>运单号 <input name="express_no" pattern="[A-Za-z0-9-]{5,100}" maxlength="100" required></label><button name="action" value="ship">确认发货</button></form><?php endif; ?>
 <?php if($order['express_no']): ?><span><?=h($order['express_company'])?> <?=h($order['express_no'])?></span><?php endif; ?>
 <p><a href="order_messages.php?order_id=<?=$id?>">订单留言<?php if(!empty($unreadMessages[$id])): ?>（<?=(int)$unreadMessages[$id]?> 条新留言）<?php endif; ?></a></p></section>

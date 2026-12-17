@@ -799,3 +799,49 @@ add_column('coupons', 'shop_id', "INT NULL COMMENT '归属店铺：NULL=平台�
 if (!one('SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME=?', ['coupons', 'idx_coupons_shop'])) {
     query('ALTER TABLE coupons ADD INDEX idx_coupons_shop (shop_id)');
 }
+
+// ===== 2026-12-17：平台佣金 + 结算单 + 真实网关退款状态机 =====
+// 佣金费率：店铺可覆盖，默认 5%（百分比）
+add_column('shops', 'commission_rate', "DECIMAL(5,2) NOT NULL DEFAULT 5.00 COMMENT '平台佣金费率（百分比）'");
+// 订单上的佣金快照：支付成功那一刻定死，之后改费率不影响历史单
+add_column('orders', 'commission_rate', "DECIMAL(5,2) NOT NULL DEFAULT 0.00 COMMENT '佣金费率快照（支付成功时写入）'");
+add_column('orders', 'commission_cents', "INT NOT NULL DEFAULT 0 COMMENT '佣金（分）'");
+add_column('orders', 'settle_status', "ENUM('none','pending','settled') NOT NULL DEFAULT 'none' COMMENT '结算状态：none=不参与 pending=待结算 settled=已进结算单'");
+add_column('orders', 'settlement_id', "INT NULL COMMENT '所属结算单ID'");
+if (!one('SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME=?', ['orders', 'idx_orders_settle'])) {
+    query('ALTER TABLE orders ADD INDEX idx_orders_settle (shop_id, settle_status, completed_at)');
+}
+
+// 结算单：一个商户一个自然月一张，(shop_id,period_start,period_end) 唯一防重复生成
+query("CREATE TABLE IF NOT EXISTS settlements (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    shop_id INT NOT NULL,
+    period_start DATE NOT NULL,
+    period_end DATE NOT NULL,
+    gross_cents INT NOT NULL DEFAULT 0 COMMENT '已结订单实付合计（分）',
+    refund_cents INT NOT NULL DEFAULT 0 COMMENT '区间内退款冲减（分）',
+    commission_cents INT NOT NULL DEFAULT 0 COMMENT '佣金合计（分）',
+    adjust_cents INT NOT NULL DEFAULT 0 COMMENT '跨期退款调整（分，可为负）',
+    net_cents INT NOT NULL DEFAULT 0 COMMENT '应结 = gross - refund - commission + adjust',
+    status ENUM('pending','confirmed','paid') NOT NULL DEFAULT 'pending',
+    confirmed_by INT NULL,
+    confirmed_at DATETIME NULL,
+    paid_at DATETIME NULL,
+    pay_ref VARCHAR(100) NOT NULL DEFAULT '' COMMENT '线下打款流水号',
+    remark VARCHAR(255) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_shop_period (shop_id, period_start, period_end),
+    KEY idx_shop_status (shop_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商户结算单'");
+
+// 退款状态机：保留 approved（历史与演示单的"已退款"），新增处理中与渠道失败
+$rsCol = one("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='refund_requests' AND COLUMN_NAME='status'");
+if ($rsCol && strpos((string)$rsCol['COLUMN_TYPE'], 'refunding') === false) {
+    query("ALTER TABLE refund_requests MODIFY COLUMN status ENUM('pending','refunding','approved','refund_failed','rejected') NULL DEFAULT 'pending'");
+}
+add_column('refund_requests', 'out_request_no', "VARCHAR(80) NOT NULL DEFAULT '' COMMENT '渠道退款幂等号（同一申请重试复用）'");
+add_column('refund_requests', 'last_error', "VARCHAR(255) NOT NULL DEFAULT '' COMMENT '最近一次渠道退款失败原因'");
+add_column('refund_requests', 'attempt_count', "TINYINT NOT NULL DEFAULT 0 COMMENT '渠道退款尝试次数'");
+
+// 退款申请最后更新时间：渠道退款补单扫描据此判断"卡在处理中"
+add_column('refund_requests', 'updated_at', "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后更新时间'");

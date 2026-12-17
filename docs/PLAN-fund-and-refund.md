@@ -58,10 +58,10 @@ CREATE TABLE IF NOT EXISTS settlements (
   period_start DATE NOT NULL,
   period_end DATE NOT NULL,
   gross_cents INT NOT NULL DEFAULT 0,        -- 区间内已结订单实付合计
-  refund_cents INT NOT NULL DEFAULT 0,       -- 区间内退款冲减
+  refund_cents INT NOT NULL DEFAULT 0,       -- 区间内退款冲减（仅披露列，不参与 net 计算）
   commission_cents INT NOT NULL DEFAULT 0,   -- 佣金合计
   adjust_cents INT NOT NULL DEFAULT 0,       -- 跨期退款等人工调整（可为负）
-  net_cents INT NOT NULL DEFAULT 0,          -- 应结 = gross - refund - commission + adjust
+  net_cents INT NOT NULL DEFAULT 0,          -- 应结 = gross - commission + adjust（退款单不进 gross）
   status ENUM('pending','confirmed','paid') NOT NULL DEFAULT 'pending',
   confirmed_by INT NULL,
   confirmed_at DATETIME NULL,
@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS settlements (
 3. **结算闸门**：只有 `status='completed'` 且 `completed_at + 7 天 < NOW()`（售后期已过）的订单才进结算；`cancelled` / 退款 approved / 退货 refunded 一律不进。
 4. **退款冲正**：退款单的佣金必须反向抵消。本系统只有整单退款，所以规则简单——退款单不计 gross、不计佣金；若退款发生在已结算月份之后，写进下期 `adjust_cents`（负数），并在对账单里单列说明。
 5. **幂等**：`(shop_id, period_start, period_end)` 唯一，重复点"生成结算单"返回已有单据，不重复扣钱。
-6. **恒等式可核对**：`net_cents = gross_cents − refund_cents − commission_cents + adjust_cents`，任何一张结算单都能用订单明细逐行重算出来，差额为 0 才算通过。
+6. **恒等式可核对**：`net_cents = gross_cents − commission_cents + adjust_cents`。退款单整单不进 gross、也不计佣金，`refund_cents` 只作披露列（让商户看到本期退了多少），不参与 net 计算；任何一张结算单都能用订单明细逐行重算，差额为 0 才算通过。
 7. **不碰真实资金自动划转**：本期结算单只是账，`paid` 由管理员线下打款后登记流水号。自动打款（支付宝转账/银行代付）需要企业资质与代付产品开通，明确不做。
 
 ### 2.4 改造点清单

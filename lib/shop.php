@@ -17,6 +17,7 @@ require_once __DIR__ . '/seckill.php';
 require_once __DIR__ . '/recommend.php';
 require_once __DIR__ . '/review.php';
 require_once __DIR__ . '/stats.php';
+require_once __DIR__ . '/settlement.php';
 require_once __DIR__ . '/render.php';
 require_once __DIR__ . '/pickup.php';
 
