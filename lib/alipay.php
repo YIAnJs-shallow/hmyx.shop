@@ -32,11 +32,12 @@ function alipay_public_key_pem($key) {
     return "-----BEGIN PUBLIC KEY-----\n" . chunk_split($key, 64, "\n") . "-----END PUBLIC KEY-----";
 }
 
-// 参与签名的参数串：按 key ASCII 升序 k=v&，剔除空值与 sign/sign_type（值不做 urlencode）
+// 参与签名的参数串：按 key ASCII 升序 k=v&，剔除空值与 sign（值不做 urlencode）
+// 注意：sign_type 必须参与签名——网关 reconstruct 的待验串含 sign_type，漏掉会稳定报 isv.invalid-signature（2026-12-17 实测）
 function alipay_sign_content(array $params) {
     $filtered = [];
     foreach ($params as $k => $v) {
-        if ($k === 'sign' || $k === 'sign_type' || $v === '' || $v === null) continue;
+        if ($k === 'sign' || $v === '' || $v === null) continue;
         $filtered[(string)$k] = (string)$v;
     }
     ksort($filtered, SORT_STRING);
@@ -47,13 +48,14 @@ function alipay_sign_content(array $params) {
 
 // 签名：附入 sign(base64) 与 sign_type=RSA2，返回完整参数数组
 function alipay_sign(array $params) {
+    // sign_type 必须先落参数表再算签名串，否则“签的时候没有、发的时候有”会导致网关验签失败
+    $params['sign_type'] = 'RSA2';
     $content = alipay_sign_content($params);
     $signature = '';
     if (!openssl_sign($content, $signature, alipay_private_key_resource(), OPENSSL_ALGO_SHA256)) {
         throw new RuntimeException('支付宝签名失败');
     }
     $params['sign'] = base64_encode($signature);
-    $params['sign_type'] = 'RSA2';
     return $params;
 }
 
