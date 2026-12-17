@@ -1632,13 +1632,23 @@ if ($_pcMethod === null) unset($_SERVER['REQUEST_METHOD']); else $_SERVER['REQUE
 check(strpos($pcHtml, '✅ ISO9001') !== false && strpos($pcHtml, '联系客服') === false, 'detail shows certification badges with contact card removed');
 check(strpos($pcHtml, '商品咨询') === false, 'public Q&A section removed from detail page');
 $plScript = tempnam(sys_get_temp_dir(), 'qa_') . '.php';
-file_put_contents($plScript, '<?php $_SERVER["REQUEST_METHOD"]="POST";$_SERVER["REMOTE_ADDR"]="203.0.113.21";$_POST=["action"=>"save_ship_from","ship_from"=>"广东省深圳市","certifications"=>"ISO9001、质检报告第2026-888号","csrf_token"=>"qa-csrf"];$_SESSION=["user_id"=>' . var_export($pcMerchUid, true) . ',"role"=>"merchant","csrf_token"=>"qa-csrf"];require ' . var_export(realpath(__DIR__ . '/../product_list.php'), true) . ';');
+file_put_contents($plScript, '<?php $_SERVER["REQUEST_METHOD"]="POST";$_SERVER["REMOTE_ADDR"]="203.0.113.21";$_POST=["action"=>"save_ship_from","ship_from"=>"广东省深圳市","certifications"=>"ISO9001、质检报告第2026-888号","business_scope"=>"软件与虚拟服务","csrf_token"=>"qa-csrf"];$_SESSION=["user_id"=>' . var_export($pcMerchUid, true) . ',"role"=>"merchant","csrf_token"=>"qa-csrf"];require ' . var_export(realpath(__DIR__ . '/../product_list.php'), true) . ';');
 putenv('DB_NAME=' . $testDb);
 shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($plScript) . ' 2>NUL');
 putenv('DB_NAME');
 unlink($plScript);
-$shAfter = one('SELECT ship_from, certifications FROM shops WHERE id=?', [$shId]);
+$shAfter = one('SELECT ship_from, certifications, business_scope FROM shops WHERE id=?', [$shId]);
 check($shAfter['ship_from'] === '广东省深圳市' && strpos($shAfter['certifications'], 'ISO9001') !== false, 'shop info save persists ship_from and certifications');
+check($shAfter['business_scope'] === '软件与虚拟服务', 'shop info save persists business_scope');
+// 资料必填闸门：缺经营范围时整单不写库（redirect 回页面，发货地保持原值）
+$plBadScript = tempnam(sys_get_temp_dir(), 'qa_') . '.php';
+file_put_contents($plBadScript, '<?php $_SERVER["REQUEST_METHOD"]="POST";$_SERVER["REMOTE_ADDR"]="203.0.113.22";$_POST=["action"=>"save_ship_from","ship_from"=>"海南省海口市","certifications"=>"","business_scope"=>"","csrf_token"=>"qa-csrf"];$_SESSION=["user_id"=>' . var_export($pcMerchUid, true) . ',"role"=>"merchant","csrf_token"=>"qa-csrf"];require ' . var_export(realpath(__DIR__ . '/../product_list.php'), true) . ';');
+putenv('DB_NAME=' . $testDb);
+shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($plBadScript) . ' 2>NUL');
+putenv('DB_NAME');
+unlink($plBadScript);
+$shBad = one('SELECT ship_from, business_scope FROM shops WHERE id=?', [$shId]);
+check($shBad['ship_from'] === '广东省深圳市' && $shBad['business_scope'] === '软件与虚拟服务', 'empty business_scope blocks shop profile save');
 $csScript = tempnam(sys_get_temp_dir(), 'qa_') . '.php';
 file_put_contents($csScript, '<?php $_SERVER["REQUEST_METHOD"]="POST";$_POST=["shop_id"=>' . var_export($shId, true) . ',"user_id"=>' . var_export($pcBuyer, true) . ',"content"=>"AJAX 端点发送测试消息","csrf_token"=>"qa-csrf"];$_SESSION=["user_id"=>' . var_export($pcBuyer, true) . ',"role"=>"user","csrf_token"=>"qa-csrf"];require ' . var_export(realpath(__DIR__ . '/../chat_send.php'), true) . ';');
 putenv('DB_NAME=' . $testDb);
@@ -1813,6 +1823,31 @@ $auditPhpCode = file_get_contents(__DIR__ . '/../admin/product_audit.php');
 check(strpos($auditPhpCode, 'function escHtml(s)') !== false, 'product_audit.php defines escHtml function');
 check(preg_match('/escHtml.*[&<>"\']/s', $auditPhpCode) !== 0, 'escHtml covers & < > " \' characters');
 check(strpos($auditPhpCode, '+ r.comment +') === false, 'product_audit.php no longer directly concatenates r.comment without escaping');
+// ===== 2026-12-17 P0-1：商户业务通知按店铺归属投递 =====
+query("INSERT INTO shops(user_id, shop_name, contact_phone, business_scope, ship_from, certifications, status) VALUES(?, '通知口径测试店', '13800000000', '测试类目', '广东省深圳市', '', 1)", [$pcMerchUid]);
+$tShopId = (int)$conn->insert_id;
+$shopOwnerId = (int)$pcMerchUid;
+$notifyCount = function ($uid) { return (int)one('SELECT COUNT(*) c FROM user_notifications WHERE user_id=?', [$uid])['c']; };
+$beforeCount = $notifyCount($shopOwnerId);
+check(notify_shop_owner($tShopId, 'order', '新订单待发货', '测试通知主体', 'admin_orders.php') === true, 'notify_shop_owner delivers to shop owner');
+check($notifyCount($shopOwnerId) === $beforeCount + 1, 'notify_shop_owner inserts exactly one notification');
+check(notify_shop_owner(0, 'order', '平台自营', '不应投递') === false, 'notify_shop_owner skips platform-owned order (shop_id=0)');
+check(notify_shop_owner(999999, 'order', '不存在店铺', '不应投递') === false, 'notify_shop_owner skips unknown shop');
+notify_shop_order_paid(['shop_id' => $tShopId, 'order_no' => 'QA20261217001', 'total_amount' => '199.00']);
+$paidNotice = one('SELECT title, body FROM user_notifications WHERE user_id=? ORDER BY id DESC LIMIT 1', [$shopOwnerId]);
+check($paidNotice && $paidNotice['title'] === '新订单待发货', 'paid order notifies merchant with 待发货 title');
+check($paidNotice && strpos($paidNotice['body'], '199.00') !== false && strpos($paidNotice['body'], 'QA20261217001') !== false, 'paid order notice carries amount and order_no');
+$orderSrc = file_get_contents(__DIR__ . '/../lib/order.php');
+check(substr_count($orderSrc, 'notify_shop_owner(') === 3, 'paid helper + refund + after_sale branches notify merchant');
+$reviewSrc = file_get_contents(__DIR__ . '/../review.php');
+check(strpos($reviewSrc, 'notify_shop_owner') !== false, 'review.php notifies shop owner');
+$auditNotifySrc = file_get_contents(__DIR__ . '/../admin/product_audit.php');
+check(strpos($auditNotifySrc, 'INSERT INTO user_notifications') !== false, 'product audit result notifies merchant');
+// ===== 2026-12-17 P0-2：店铺资料（经营范围 + 发货地）必填与缺失提示 =====
+$listSrc = file_get_contents(__DIR__ . '/../product_list.php');
+check(strpos($listSrc, "name=\"business_scope\"") !== false, 'product_list exposes business_scope input');
+check(strpos($listSrc, '店铺资料未完善') !== false, 'product_list shows profile-incomplete hint');
+check(strpos($listSrc, 'SET ship_from = ?, certifications = ?, business_scope = ?') !== false, 'shop profile save writes business_scope');
 echo "$assertions integration assertions passed. Test database: $testDb\n";
 // 成功即自清理：失败时走到这里之前就抛异常退出，临时库会保留供排查（30 天后由 scripts/cleanup_test_databases.php 兜底清理）
 $conn->select_db($source);

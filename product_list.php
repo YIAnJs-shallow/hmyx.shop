@@ -45,14 +45,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     csrf_check();
     $shipFrom = trim((string)($_POST['ship_from'] ?? ''));
     $certifications = trim(strip_tags((string)($_POST['certifications'] ?? '')));
+    $businessScope = trim(strip_tags((string)($_POST['business_scope'] ?? '')));
     if (mb_strlen($shipFrom) > 255) $shipFrom = mb_substr($shipFrom, 0, 255);
     if (mb_strlen($certifications) > 500) $certifications = mb_substr($certifications, 0, 500);
+    if (mb_strlen($businessScope) > 100) $businessScope = mb_substr($businessScope, 0, 100);
+    // 资料必填闸门：前台店铺页/物流页直接展示这两项，留空会显示空白信息给买家
+    if (mb_strlen($shipFrom) < 2) redirect_to('product_list.php', '发货地至少填 2 个字（如：浙江省杭州市）');
+    if ($businessScope === '') redirect_to('product_list.php', '经营范围不能为空（如：软件与虚拟服务）');
     if ($db instanceof PDO) {
-        $st = $db->prepare("UPDATE shops SET ship_from = ?, certifications = ? WHERE id = ?");
-        $st->execute([$shipFrom, $certifications, $shop_id]);
+        $st = $db->prepare("UPDATE shops SET ship_from = ?, certifications = ?, business_scope = ? WHERE id = ?");
+        $st->execute([$shipFrom, $certifications, $businessScope, $shop_id]);
     } elseif ($db instanceof mysqli) {
-        $st = $db->prepare("UPDATE shops SET ship_from = ?, certifications = ? WHERE id = ?");
-        $st->bind_param("ssi", $shipFrom, $certifications, $shop_id);
+        $st = $db->prepare("UPDATE shops SET ship_from = ?, certifications = ?, business_scope = ? WHERE id = ?");
+        $st->bind_param("sssi", $shipFrom, $certifications, $businessScope, $shop_id);
         $st->execute();
     }
     redirect_to('product_list.php', '店铺信息已保存');
@@ -219,12 +224,26 @@ foreach ($products as $p) {
     </div>
 
     <!-- 发货地设置：演示物流轨迹的起点（买家在物流页看到"从哪里发货"） -->
+    <?php
+    // 资料完整度提示：这三项是前台店铺页/物流页直接展示给买家的字段，留空即空白展示
+    $profileMissing = [];
+    if (trim((string)($shop['ship_from'] ?? '')) === '') $profileMissing[] = '发货地';
+    if (trim((string)($shop['business_scope'] ?? '')) === '') $profileMissing[] = '经营范围';
+    ?>
+    <?php if ($profileMissing): ?>
+    <div class="card mb-3 border-warning"><div class="card-body py-2">
+        <strong class="text-warning">店铺资料未完善：</strong>缺少 <?= htmlspecialchars(implode('、', $profileMissing)) ?>，
+        买家在店铺页与物流页会看到空白信息，请在下方补齐后保存（资质背书选填）。
+    </div></div>
+    <?php endif; ?>
     <div class="card mb-3"><div class="card-body py-2">
         <form method="post" class="d-flex gap-2 align-items-center flex-wrap">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="save_ship_from">
+            <span class="text-muted small">经营范围（展示于店铺页，如：软件与虚拟服务）</span>
+            <input class="form-control form-control-sm" style="max-width:240px" name="business_scope" maxlength="100" required value="<?= htmlspecialchars($shop['business_scope'] ?? '') ?>" placeholder="主营类目">
             <span class="text-muted small">发货地（演示物流起点，如：浙江省杭州市）</span>
-            <input class="form-control form-control-sm" style="max-width:280px" name="ship_from" maxlength="255" value="<?= htmlspecialchars($shop['ship_from'] ?? '') ?>" placeholder="省份+城市">
+            <input class="form-control form-control-sm" style="max-width:280px" name="ship_from" maxlength="255" required value="<?= htmlspecialchars($shop['ship_from'] ?? '') ?>" placeholder="省份+城市">
             <span class="text-muted small">资质背书（顿号/逗号分隔，展示于详情页，如：ISO9001、质检报告第2026-001号）</span>
             <input class="form-control form-control-sm" style="max-width:420px" name="certifications" maxlength="500" value="<?= htmlspecialchars($shop['certifications'] ?? '') ?>" placeholder="认证名称或编号，可留空">
             <button class="btn btn-sm btn-primary">保存店铺信息</button>

@@ -60,6 +60,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['audit_action'], $_POS
 
                     $conn->commit();
                     $transactionStarted = false;
+                    // 审核结果通知商户：用同一 mysqli 连接落库，避免后台 mysqli 与前台 PDO 双连接口径不一致
+                    $nStmt = $conn->prepare("SELECT p.title, s.user_id FROM products p LEFT JOIN shops s ON s.id = p.shop_id WHERE p.id = ?");
+                    $nStmt->bind_param('i', $product_id);
+                    $nStmt->execute();
+                    $nRow = $nStmt->get_result()->fetch_assoc();
+                    $nStmt->close();
+                    if ($nRow && (int)$nRow['user_id'] > 0) {
+                        $nTitle = $audit_action === 'approved' ? '商品审核已通过' : '商品审核被驳回';
+                        $nBody = '《' . mb_substr((string)$nRow['title'], 0, 60) . '》' . ($audit_action === 'approved'
+                            ? '已通过审核，可正常上架展示。'
+                            : '未通过审核：' . mb_substr($comment, 0, 120));
+                        $nType = 'message';
+                        $nLink = 'product_list.php';
+                        $nUserId = (int)$nRow['user_id'];
+                        $nStmt = $conn->prepare("INSERT INTO user_notifications(user_id,type,title,body,link) VALUES(?,?,?,?,?)");
+                        $nStmt->bind_param('issss', $nUserId, $nType, $nTitle, $nBody, $nLink);
+                        $nStmt->execute();
+                        $nStmt->close();
+                    }
                     $msg = $audit_action === 'approved' ? '商品已通过审核，可正常上架展示！' : '商品已驳回并自动下架！';
                     $msg_type = 'success';
                 }

@@ -8,6 +8,13 @@ function can_manage_order($order, $userId) {
         one('SELECT id FROM shops WHERE id=? AND user_id=? AND status=1', [(int)$order['shop_id'], $userId]);
 }
 
+// 支付成功 → 通知店主发货（普通支付与预售尾款共用；定金阶段订单仍为 pending，不触发）
+function notify_shop_order_paid(array $order) {
+    notify_shop_owner((int)($order['shop_id'] ?? 0), 'order', '新订单待发货',
+        '买家已付款 '.money((int)round(((float)$order['total_amount']) * 100)).' 元，订单 '.$order['order_no'].'，请尽快发货。',
+        'admin_orders.php');
+}
+
 
 // 订单当前阶段应付金额（分）：普通单沿用 小计−券−积分−会员折扣 口径；预售定金阶段取商品定金×数量，尾款阶段取 total−已付
 function order_payable_cents(array $order) {
@@ -370,6 +377,7 @@ function change_order($id, $actor, $action, $data = []) {
                 } else {
                     // 尾款支付：付 total_amount − paid_cents，成功后 pay_stage='balance'，走正常发货/收货流程
                     query("UPDATE orders SET status='paid',paid_at=NOW(),payment_method=?,paid_cents=?,pay_stage='balance' WHERE id=?", [$paymentMethod, money($paidCents + $payableCents), (int)$id]);
+                    notify_shop_order_paid($order);
                 }
             } else {
                 // demo 在状态机内完成积分预留/全价回退；沙箱金额已在发起时确定，回调不得再改变积分口径
@@ -383,6 +391,7 @@ function change_order($id, $actor, $action, $data = []) {
                 query("UPDATE orders SET status='paid',paid_at=NOW(),payment_method=? WHERE id=?", [$paymentMethod, $id]);
                 // 拼团订单：支付成功事务内成团判定（group_buy_settle 内部锁 group_buys 行防并发判团竞态）
                 if (!empty($order['group_member_id'])) group_buy_settle((int)$id);
+                notify_shop_order_paid($order);
             }
         } elseif ($action === 'ship' && $manager && $order['status'] === 'paid') {
             if (one("SELECT id FROM refund_requests WHERE order_id=? AND status='pending'", [$id])) throw new DomainException('此订单正在申请退款，请先处理');
@@ -413,6 +422,8 @@ function change_order($id, $actor, $action, $data = []) {
             $reason = trim($data['reason'] ?? '');
             if (mb_strlen($reason)<2 || mb_strlen($reason)>500) throw new DomainException('退款原因需为 2 至 500 个字符');
             query("INSERT INTO refund_requests(order_id,user_id,reason,status) VALUES(?,?,?,'pending')",[$id,$actor,$reason]);
+            notify_shop_owner((int)($order['shop_id'] ?? 0), 'refund', '买家申请退款',
+                '订单 '.$order['order_no'].' 买家申请退款：'.mb_substr($reason, 0, 120).'，请到订单管理处理。', 'admin_orders.php');
         } elseif (in_array($action,['refund_approve','refund_reject'],true) && $manager && $order['status']==='paid') {
             $request = one("SELECT * FROM refund_requests WHERE order_id=? AND status='pending' FOR UPDATE",[$id]);
             if (!$request) throw new DomainException('没有待处理的退款申请');
@@ -431,6 +442,8 @@ function change_order($id, $actor, $action, $data = []) {
             $reason = trim($data['reason'] ?? '');
             if (mb_strlen($reason) < 2 || mb_strlen($reason) > 500) throw new DomainException('退货原因需为 2 至 500 个字符');
             query("INSERT INTO after_sale_requests(order_id,user_id,reason,status) VALUES(?,?,?,'pending')", [$id,$actor,$reason]);
+            notify_shop_owner((int)($order['shop_id'] ?? 0), 'refund', '买家申请退货退款',
+                '订单 '.$order['order_no'].' 买家申请退货退款：'.mb_substr($reason, 0, 120).'，请到订单管理处理。', 'admin_orders.php');
         } elseif ($action === 'after_sale_ship' && $owner && in_array($order['status'], ['shipped','completed'], true)) {
             // 买家在商家同意退货后填写退货物流（校验规则与发货分支一致）
             $request = one("SELECT * FROM after_sale_requests WHERE order_id=? AND status='approved' FOR UPDATE", [$id]);

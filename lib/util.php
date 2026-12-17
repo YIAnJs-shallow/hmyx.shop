@@ -94,6 +94,18 @@ function notify($userId, $type, $title, $body, $link = '') {
     } catch (Throwable $e) { error_log('notify failed: '.$e->getMessage()); }
 }
 
+// ===== 商户侧通知：按店铺归属推给店主（shop_id 为 0/空 = 平台自营，静默跳过） =====
+function notify_shop_owner($shopId, $type, $title, $body, $link = '') {
+    $shopId = (int)$shopId;
+    if ($shopId <= 0) return false;
+    try {
+        $row = one('SELECT user_id FROM shops WHERE id=?', [$shopId]);
+        if (!$row || (int)$row['user_id'] <= 0) return false;
+        notify((int)$row['user_id'], $type, $title, $body, $link);
+        return true;
+    } catch (Throwable $e) { error_log('notify_shop_owner failed: '.$e->getMessage()); return false; }
+}
+
 
 // ===== 收藏商品降价提醒：改价后对收藏该商品的所有用户各发一条站内通知（须在改价事务内调用，一次降价一轮） =====
 function notify_price_drop(array $product, $newPriceCents) {
