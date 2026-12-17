@@ -9,14 +9,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  elseif(in_array($action,['create','update'],true)){
  $name=trim($_POST['role_name'] ?? '');$code=trim($_POST['role_code'] ?? '');if(!$name || mb_strlen($name)>50)throw new DomainException('角色名称需为1至50字');
  $ids=$_POST['permissions'] ?? [];if(!is_array($ids))throw new DomainException('权限格式错误');$ids=array_unique(array_map('intval',$ids));
- foreach($ids as $pid){$p=one('SELECT permission_code FROM admin_permissions WHERE id=?',[$pid]);if(!$p || in_array($p['permission_code'],['role.manage','admin.manage'],true))throw new DomainException('岗位角色不能授予超级管理员权限');}
+ foreach($ids as $pid){$p=one('SELECT permission_code FROM admin_permissions WHERE id=?',[$pid]);if(!$p || in_array($p['permission_code'],['role.manage','admin.manage','setting.manage','system.backup'],true))throw new DomainException('岗位角色不能授予超级管理员权限');}
  if($action==='create'){if(!preg_match('/^[a-z][a-z0-9_]{2,29}$/D',$code) || $code==='super')throw new DomainException('角色标识需为3至30位小写字母数字或下划线');query('INSERT INTO admin_roles(role_code,role_name) VALUES(?,?)',[$code,$name]);global $conn;$id=(int)$conn->insert_id;}else query('UPDATE admin_roles SET role_name=? WHERE id=?',[$name,$id]);
  query('DELETE FROM admin_role_permissions WHERE role_id=?',[$id]);foreach($ids as $pid)query('INSERT INTO admin_role_permissions(role_id,permission_id) VALUES(?,?)',[$id,$pid]);
  }else throw new DomainException('不支持的操作');
  audit_log('role.'.$action,'role',$id,['permissions'=>$_POST['permissions'] ?? []],'success',true);
  });header('Location: roles.php',true,303);exit;
 }
-$roles=rows('SELECT * FROM admin_roles ORDER BY id');$permissions=rows("SELECT * FROM admin_permissions WHERE permission_code NOT IN ('role.manage','admin.manage') ORDER BY module,id");require __DIR__.'/inc/header.php'; ?>
+$roles=rows('SELECT * FROM admin_roles ORDER BY id');$permissions=rows("SELECT * FROM admin_permissions WHERE permission_code NOT IN ('role.manage','admin.manage','setting.manage','system.backup') ORDER BY module,id");require __DIR__.'/inc/header.php'; ?>
 <h1>角色与权限</h1><p>管理员账号与角色授权仅由超级管理员维护，修改后在下次请求立即生效。</p>
 <?php foreach(array_merge($roles,[['id'=>0,'role_name'=>'','role_code'=>'','is_system'=>0]]) as $r): ?>
 <section class="card"><h2><?=h($r['role_name'] ?: '新建岗位角色')?></h2><?php if($r['role_code']==='super'): ?><p>主账号隐式拥有全部权限。</p><?php else:$selected=$r['id']?array_column(rows('SELECT permission_id FROM admin_role_permissions WHERE role_id=?',[(int)$r['id']]),'permission_id'):[]; ?>

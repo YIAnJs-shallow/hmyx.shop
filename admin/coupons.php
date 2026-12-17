@@ -3,6 +3,7 @@
 // 金额一律以分为单位（与 lib/coupon.php 约定一致）；领券/核销/回补逻辑不在本页改动范围
 require __DIR__ . '/inc/auth.php';
 require_permission('coupon.manage');
+require_once __DIR__ . '/inc/forms.php';
 $page_title = '优惠券管理';
 
 $error = '';
@@ -63,6 +64,6 @@ require __DIR__ . '/inc/header.php'; ?>
         <td><form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>"><button><?= (int)$c['active'] ? '下架' : '上架' ?></button></form></td>
     </tr>
     <?php endforeach; ?>
-    <?php if (!$list): ?><tr><td colspan="12">暂无优惠券</td></tr><?php endif; ?>
+    <?php if (!$list): ?><tr><td colspan="12" style="padding:0;border:none;"><?php admin_empty_state('还没有创建优惠券', '在上方表单填写标题、面额、门槛和有效期即可创建；新人券会自动发放给注册用户。'); ?></td></tr><?php endif; ?>
 </table>
 <?php require __DIR__ . '/inc/footer.php'; ?>

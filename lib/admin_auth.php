@@ -1,7 +1,11 @@
 <?php
 // 管理员后台三层校验：认证(L1) / 授权(L2) / 风险管控(L3)
 // 依赖 config/db.php（$conn）与 lib/security.php，页面经 admin/inc/auth.php 统一加载
-if (!isset($conn)) { http_response_code(503); exit('数据库未连接'); }
+if (!isset($conn)) {
+    if (PHP_SAPI === 'cli') { http_response_code(503); exit('数据库未连接'); }
+    require_once __DIR__ . '/errors.php';
+    error_page_render(503, '数据库连接不上，后台暂时无法使用。');
+}
 
 // 后台 IP 白名单常量放在 Web 根目录外的 secrets.php（模板见 config/secrets.example.php）
 if (!defined('ADMIN_ALLOWED_IPS')) {
@@ -53,8 +57,9 @@ function admin_ip_allowed($ip = null) {
 function admin_require_allowed_ip() {
     if (admin_ip_allowed()) return;
     audit_log('admin.ip.denied', 'login', '', ['ip' => admin_client_ip()], 'failure');
-    http_response_code(404);
-    exit;
+    if (PHP_SAPI === 'cli') { http_response_code(404); exit; }
+    require_once __DIR__ . '/errors.php';
+    error_page_render(404);
 }
 
 // ============ L1 认证层 ============
@@ -118,8 +123,9 @@ function require_permission($code) {
     require_admin_login();
     if (!admin_has_permission($code)) {
         audit_log('permission.denied', 'permission', $code, [], 'failure');
-        http_response_code(403);
-        exit('无权限执行该操作。');
+        if (PHP_SAPI === 'cli') { http_response_code(403); exit('无权限执行该操作。'); }
+        require_once __DIR__ . '/errors.php';
+        error_page_render(403, '当前账号没有「' . $code . '」这项权限，操作已被拒绝。');
     }
 }
 
@@ -129,8 +135,9 @@ function require_super_admin() {
     require_admin_login();
     if (!is_super_admin()) {
         audit_log('permission.denied', 'super', '', [], 'failure');
-        http_response_code(403);
-        exit('仅超级管理员可执行该操作。');
+        if (PHP_SAPI === 'cli') { http_response_code(403); exit('仅超级管理员可执行该操作。'); }
+        require_once __DIR__ . '/errors.php';
+        error_page_render(403, '这个操作只有超级管理员可以做。');
     }
 }
 

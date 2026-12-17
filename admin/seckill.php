@@ -3,6 +3,7 @@
 // 金额分口径；秒杀为引流展示位，不挂接下单/资金路径（负面清单见 ROADMAP A+B 专项）
 require __DIR__ . '/inc/auth.php';
 require_permission('coupon.manage');
+require_once __DIR__ . '/inc/forms.php';
 $page_title = '秒杀楼层管理';
 
 $error = '';
@@ -63,6 +64,6 @@ require __DIR__ . '/inc/header.php'; ?>
         </td>
     </tr>
     <?php endforeach; ?>
-    <?php if (!$list): ?><tr><td colspan="8">暂无配置</td></tr><?php endif; ?>
+    <?php if (!$list): ?><tr><td colspan="8" style="padding:0;border:none;"><?php admin_empty_state('还没有秒杀配置', '用上方表单选择商品、设置秒杀价与场次时间，即可创建第一场秒杀。'); ?></td></tr><?php endif; ?>
 </table>
 <?php require __DIR__ . '/inc/footer.php'; ?>

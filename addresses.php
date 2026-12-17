@@ -82,7 +82,8 @@ function httpGetJson($url, $provider) {
     $ch = curl_init();
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 6);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
     curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
     curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
@@ -98,17 +99,66 @@ function httpGetJson($url, $provider) {
     return json_decode($response, true);
 }
 
-// IP 定位兜底：浏览器禁用 geolocation 时使用（城市级精度，无需授权）
+// 地址联想：代理高德输入提示（Key 只留在服务端，前端拿不到）
+if (isset($_GET['action']) && $_GET['action'] === 'place_suggest') {
+    header('Content-Type: application/json; charset=utf-8');
+    // 只读接口：先释放会话锁，避免 curl 期间阻塞同一用户的其他请求
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    if (!rate_limit_hit('geo-tips:' . client_rate_ip(), RATE_GEO_TIPS_MAX, RATE_GEO_TIPS_WINDOW)) {
+        echo json_encode(['status' => 0, 'msg' => '操作过于频繁，请稍后再试'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $kw = trim((string)($_GET['keywords'] ?? ''));
+    if (mb_strlen($kw) < 2 || mb_strlen($kw) > 30) {
+        echo json_encode(['status' => 0, 'msg' => '请输入 2 至 30 个字的地址关键词'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $tips = [];
+    if (!empty($AMAP_KEY)) {
+        $tipUrl = 'https://restapi.amap.com/v3/assistant/inputtips?key=' . urlencode($AMAP_KEY)
+            . '&keywords=' . urlencode($kw) . '&city=%E9%95%BF%E6%B2%99&citylimit=true&datatype=all';
+        $res = httpGetJson($tipUrl, 'amap_tips');
+        if ($res && isset($res['status']) && $res['status'] !== '1') {
+            error_log('amap_status_not_ok provider=amap_tips infocode=' . ($res['infocode'] ?? '') . ' info=' . substr((string)($res['info'] ?? ''), 0, 100));
+        }
+        if ($res && isset($res['status']) && $res['status'] === '1' && !empty($res['tips']) && is_array($res['tips'])) {
+            foreach ($res['tips'] as $tip) {
+                if (!is_array($tip)) continue;
+                $loc = $tip['location'] ?? '';
+                if (!is_string($loc) || strpos($loc, ',') === false) continue;
+                $pair = explode(',', $loc, 2);
+                $tlng = floatval($pair[0]);
+                $tlat = floatval($pair[1]);
+                if (!is_finite($tlat) || !is_finite($tlng) || $tlat == 0 || $tlng == 0) continue;
+                $name = is_string($tip['name'] ?? '') ? $tip['name'] : '';
+                $addr = is_string($tip['address'] ?? '') ? $tip['address'] : '';
+                $dist = is_string($tip['district'] ?? '') ? $tip['district'] : '';
+                if ($name === '' && $addr === '') continue;
+                $tips[] = ['name' => $name, 'address' => $addr, 'district' => $dist, 'lat' => $tlat, 'lng' => $tlng];
+                if (count($tips) >= 8) break;
+            }
+        }
+    }
+    echo json_encode(['status' => $tips ? 1 : 0, 'tips' => $tips, 'msg' => $tips ? '' : '没有匹配的地址，换个关键词试试'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// IP 定位兜底：浏览器定位禁用 geolocation 时使用（城市级精度，无需授权）
 if (isset($_GET['action']) && $_GET['action'] === 'ip_locate') {
     header('Content-Type: application/json; charset=utf-8');
-    // 高德配额保护：定位解析按 IP 限流
-    if (!rate_limit_hit('geo-ip:' . client_rate_ip(), RATE_GEO_IP_MAX, RATE_GEO_IP_WINDOW)) {
+    // 只读接口：先释放会话锁，避免 curl 期间阻塞同一用户的其他请求
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    // 高德配额保护：IP 定位单独一个桶，不与逆地理互相挤占
+    if (!rate_limit_hit('geo-locate:' . client_rate_ip(), RATE_GEO_LOCATE_MAX, RATE_GEO_LOCATE_WINDOW)) {
         echo json_encode(['status' => 0, 'msg' => '操作过于频繁，请稍后再试'], JSON_UNESCAPED_UNICODE);
         exit;
     }
     $result = ['status' => 0, 'msg' => '未能通过 IP 定位，请手动填写地址'];
     if (!empty($AMAP_KEY)) {
         $res = httpGetJson("https://restapi.amap.com/v3/ip?key=" . urlencode($AMAP_KEY), 'amap_ip');
+        if ($res && isset($res['status']) && $res['status'] !== '1') {
+            error_log('amap_status_not_ok provider=amap_ip infocode=' . ($res['infocode'] ?? '') . ' info=' . substr((string)($res['info'] ?? ''), 0, 100));
+        }
         if ($res && isset($res['status']) && $res['status'] === '1' && !empty($res['province'])) {
             $province = is_string($res['province']) ? $res['province'] : '';
             $city = is_string($res['city'] ?? '') ? $res['city'] : '';
@@ -126,8 +176,10 @@ if (isset($_GET['action']) && $_GET['action'] === 'ip_locate') {
 
 if (isset($_GET['action']) && $_GET['action'] === 'parse_geo') {
     header('Content-Type: application/json; charset=utf-8');
-    // 高德配额保护：逆地理解析按 IP 限流
-    if (!rate_limit_hit('geo-ip:' . client_rate_ip(), RATE_GEO_IP_MAX, RATE_GEO_IP_WINDOW)) {
+    // 只读接口：先释放会话锁，避免 curl 期间阻塞同一用户的其他请求
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    // 高德配额保护：逆地理解析单独一个桶
+    if (!rate_limit_hit('geo-regeo:' . client_rate_ip(), RATE_GEO_REGEO_MAX, RATE_GEO_REGEO_WINDOW)) {
         echo json_encode(['status' => 0, 'msg' => '操作过于频繁，请稍后再试'], JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -145,6 +197,9 @@ if (isset($_GET['action']) && $_GET['action'] === 'parse_geo') {
     if (!empty($AMAP_KEY)) {
         $apiUrl = "https://restapi.amap.com/v3/geocode/regeo?output=json&location={$lng},{$lat}&key={$AMAP_KEY}&extensions=base";
         $res = httpGetJson($apiUrl, 'amap');
+        if ($res && isset($res['status']) && $res['status'] !== '1') {
+            error_log('amap_status_not_ok provider=amap infocode=' . ($res['infocode'] ?? '') . ' info=' . substr((string)($res['info'] ?? ''), 0, 100));
+        }
 
         if ($res && isset($res['status']) && $res['status'] === '1' && !empty($res['regeocode']['formatted_address'])) {
             $formatted = $res['regeocode']['formatted_address'];
@@ -224,14 +279,16 @@ try {
 } catch (Exception $e) {}
 ?>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="sky-root">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>收货地址管理</title>
     <link href="assets/vendor/bootstrap5/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.css">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- 深空星空皮肤（2026-12-17 与登录页统一背景） -->
+    <link rel="stylesheet" href="css/sky-theme.css?v=17">
+    <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css" />
     <style>
         body { background-color: #f8f9fa; }
         .main-container { max-width: 800px; margin: 20px auto 40px; }
@@ -262,7 +319,8 @@ try {
         .btn-locate:hover { background-color: #f8f9fa; color: #0d6efd; }
     </style>
 </head>
-<body>
+<body class="sky-bg">
+<canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>
 
 <div class="container main-container">
     <!-- 返回个人中心导航 -->
@@ -303,7 +361,11 @@ try {
 
             <div class="mb-3">
                 <label class="form-label text-muted small">详细地址</label>
-                <input type="text" id="detail_address" name="receiver_address" class="form-control" placeholder="请输入省市区、街道及门牌号，也可使用地图辅助" maxlength="255" autocomplete="off" required>
+                <div class="position-relative">
+                    <input type="text" id="detail_address" name="receiver_address" class="form-control" placeholder="输入 2 个字可联想地址，如“金岸公寓”" maxlength="255" autocomplete="off" required>
+                    <div id="addr-suggest" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index:1050;max-height:280px;overflow:auto"></div>
+                </div>
+                <small class="text-muted mt-1 d-block">输入 2 个字以上可联想地址（↑↓ 选择、回车确认），选中后地图会定位到该点</small>
             </div>
 
             <div class="mb-3">
@@ -332,7 +394,8 @@ try {
                         <i class="bi bi-geo-alt-fill text-danger"></i> 自动定位（也可直接拖动标记 / 点击地图选点）
                     </button>
                 </div>
-                <small class="text-muted mt-1 d-block"><i class="bi bi-info-circle"></i> 提示：拖动指针到具体楼栋或商铺，输入框将自动更新地址。</small>
+                <div id="loc-status" class="small mt-2" role="status" aria-live="polite"></div>
+                <small class="text-muted mt-1 d-block"><i class="bi bi-info-circle"></i> 提示：桌面端自动定位只能到街区级，建议直接搜索地址或拖动指针到具体楼栋。</small>
             </div>
 
             <div class="form-check mb-3">
@@ -389,41 +452,75 @@ try {
     </div>
 </div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="assets/vendor/leaflet/leaflet.js"></script>
 <script>
 let map = null;
 let marker = null;
+let geoSeq = 0;        // 逆地理请求序号：只认最后一次请求的响应
+let geoAbort = null;   // 上一次逆地理请求的 AbortController
+let dragTimer = null;  // dragend 防抖
+let accuracyCircle = null; // 定位精度圈：直观展示浏览器报告的误差半径
 
 window.onload = function() {
     initMap(28.1123, 112.9889);
+    // 用户手动改动地址后，取消"自动填入"标记，避免被下次选点覆盖
+    const addrInput = document.getElementById('detail_address');
+    if (addrInput) addrInput.addEventListener('input', clearAddressAutoFilled);
+    bindAddressSuggest();
+    applyLastLoc(); // 有上次校准/搜索的位置就直接落点，否则保持默认中心
 };
 
-// 初始化地图并显式绑定指针 Marker
+// 初始化地图；Leaflet 未加载或初始化异常时降级为纯手填，不白屏、不抛错
 function initMap(lat, lng) {
-    map = L.map('map-container', { zoomControl: true, attributionControl: false }).setView([lat, lng], 17);
+    try {
+        if (typeof L === 'undefined') throw new Error('Leaflet not loaded');
+        map = L.map('map-container', { zoomControl: true, attributionControl: false }).setView([lat, lng], 17);
 
-    // 高德瓦片图层
-    L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
-        subdomains: ['1', '2', '3', '4'],
-        maxZoom: 19,
-        minZoom: 3
-    }).addTo(map);
+        // 高德瓦片图层
+        L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+            subdomains: ['1', '2', '3', '4'],
+            maxZoom: 19,
+            minZoom: 3
+        }).addTo(map);
 
-    // 显式创建并绑定指针 Marker，修复指针不显示问题
-    marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+        ensureMarker(lat, lng);
 
-    marker.on('dragend', function (e) {
-        const pos = marker.getLatLng();
-        parseBackendAddress(pos.lat, pos.lng);
-    });
+        map.on('click', function (e) {
+            if (!ensureMarker(e.latlng.lat, e.latlng.lng)) return;
+            marker.setLatLng(e.latlng);
+            clearAccuracyCircle(); // 手动选点，取消上一次定位的精度圈
+            parseBackendAddress(e.latlng.lat, e.latlng.lng, { overwrite: shouldOverwriteAddress(), save: true });
+        });
 
-    map.on('click', function (e) {
-        marker.setLatLng(e.latlng);
-        parseBackendAddress(e.latlng.lat, e.latlng.lng);
-    });
+        // 不再自动定位：有线/无GPS环境会得到偏差很大的IP估算位置，由用户点击按钮或拖动地图选点
+        setTimeout(() => { if (map) map.invalidateSize(); }, 300);
+    } catch (err) {
+        map = null;
+        marker = null;
+        setLocStatus('地图组件加载失败，请手动填写地址', 'error');
+    }
+}
 
-    // 不再自动定位：有线/无GPS环境会得到偏差很大的IP估算位置，由用户点击按钮或拖动地图选点
-    setTimeout(() => { if (map) map.invalidateSize(); }, 300);
+// 确保指针 Marker 存在（未创建则创建并绑定拖动事件）；地图不可用返回 false
+function ensureMarker(lat, lng) {
+    if (!map) return false;
+    if (marker) return true;
+    try {
+        marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+        marker.on('dragend', function () {
+            clearTimeout(dragTimer);
+            dragTimer = setTimeout(function () {
+                if (!marker) return;
+                const pos = marker.getLatLng();
+                clearAccuracyCircle(); // 手动校准，取消上一次定位的精度圈
+                parseBackendAddress(pos.lat, pos.lng, { overwrite: shouldOverwriteAddress(), save: true });
+            }, 400);
+        });
+        return true;
+    } catch (err) {
+        marker = null;
+        return false;
+    }
 }
 
 function outsideChina(lat, lng) {
@@ -460,62 +557,411 @@ function showLocationHint(message) {
     if (input.value.startsWith('正在')) input.value = '';
 }
 
-// 获取定位
-function getCurrentLocation() {
+// ===== 位置记忆：记住上次手动校准/搜索选中的点，下次打开直接落点 =====
+var LOC_MEM_KEY = 'hm_last_loc_v1';
+var LOC_MEM_MAX_AGE = 30 * 24 * 3600 * 1000;
+
+function saveLastLoc(lat, lng, addr) {
+    try {
+        localStorage.setItem(LOC_MEM_KEY, JSON.stringify({
+            lat: lat, lng: lng, addr: addr || '', ts: Date.now()
+        }));
+    } catch (e) {}
+}
+
+function readLastLoc() {
+    try {
+        var raw = localStorage.getItem(LOC_MEM_KEY);
+        if (!raw) return null;
+        var o = JSON.parse(raw);
+        if (!o || !isFinite(o.lat) || !isFinite(o.lng)) return null;
+        if (Date.now() - (o.ts || 0) > LOC_MEM_MAX_AGE) return null;
+        return o;
+    } catch (e) { return null; }
+}
+
+function clearLastLoc() {
+    try { localStorage.removeItem(LOC_MEM_KEY); } catch (e) {}
+}
+
+function applyLastLoc() {
+    var last = readLastLoc();
+    if (!last || !map || typeof L === 'undefined') return;
+    try {
+        map.setView([last.lat, last.lng], 17);
+        if (ensureMarker(last.lat, last.lng) && marker) marker.setLatLng([last.lat, last.lng]);
+    } catch (e) { return; }
+    var input = document.getElementById('detail_address');
+    if (input && input.value.trim() === '' && last.addr) {
+        input.value = last.addr;
+        markAddressAutoFilled();
+    }
+    setLocStatus('已载入你上次使用的位置' + (last.addr ? '：' + last.addr : '') + '　', 'info');
+    var box = document.getElementById('loc-status');
+    if (box) {
+        var a = document.createElement('a');
+        a.href = '#';
+        a.className = 'ms-1';
+        a.textContent = '不是这里？清除记忆';
+        a.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            clearLastLoc();
+            setLocStatus('已清除位置记忆，下次将重新定位', 'info');
+        });
+        box.appendChild(a);
+    }
+}
+
+// ===== 地址联想（高德输入提示，走服务端代理）=====
+var suggestSeq = 0;
+var suggestTimer = null;
+var suggestItems = [];
+var suggestIndex = -1;
+
+function closeSuggest() {
+    var box = document.getElementById('addr-suggest');
+    if (!box) return;
+    box.classList.add('d-none');
+    box.innerHTML = '';
+    suggestItems = [];
+    suggestIndex = -1;
+}
+
+function paintSuggestActive() {
+    var box = document.getElementById('addr-suggest');
+    if (!box) return;
+    var nodes = box.querySelectorAll('.list-group-item');
+    for (var i = 0; i < nodes.length; i++) {
+        nodes[i].classList.toggle('active', i === suggestIndex);
+    }
+}
+
+function fetchSuggest(kw) {
+    var seq = ++suggestSeq;
+    var box = document.getElementById('addr-suggest');
+    fetch('addresses.php?action=place_suggest&keywords=' + encodeURIComponent(kw), { headers: { 'X-Requested-With': 'fetch' } })
+        .then(function (res) { return parseJsonResponse(res); })
+        .then(function (data) {
+            if (seq !== suggestSeq || !box) return;
+            if (!data || data.status !== 1 || !data.tips || !data.tips.length) { closeSuggest(); return; }
+            suggestItems = data.tips;
+            suggestIndex = -1;
+            box.innerHTML = '';
+            data.tips.forEach(function (t, i) {
+                var item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'list-group-item list-group-item-action py-2';
+                var main = document.createElement('div');
+                main.className = 'small fw-semibold';
+                main.textContent = t.name || t.address || '未命名地点';
+                item.appendChild(main);
+                var subText = [t.district, t.address].filter(function (v) { return v; }).join(' ');
+                if (subText) {
+                    var sub = document.createElement('div');
+                    sub.className = 'text-muted';
+                    sub.style.fontSize = '12px';
+                    sub.textContent = subText;
+                    item.appendChild(sub);
+                }
+                item.addEventListener('mousedown', function (e) {
+                    e.preventDefault();
+                    chooseSuggest(i);
+                });
+                box.appendChild(item);
+            });
+            box.classList.remove('d-none');
+        })
+        .catch(function () { closeSuggest(); });
+}
+
+function chooseSuggest(i) {
+    var t = suggestItems[i];
+    if (!t) return;
+    var input = document.getElementById('detail_address');
+    var text = (t.district || '') + (t.name || '') + (t.address ? '（' + t.address + '）' : '');
+    if (!text) text = t.name || '';
+    input.value = text.slice(0, 255);
+    markAddressAutoFilled();
+    closeSuggest();
+    if (map) {
+        map.setView([t.lat, t.lng], 17);
+        if (ensureMarker(t.lat, t.lng) && marker) marker.setLatLng([t.lat, t.lng]);
+    }
+    clearAccuracyCircle();
+    setLocStatus('已定位到：' + (t.name || t.address) + '，请补充门牌号', 'success');
+    saveLastLoc(t.lat, t.lng, input.value);
+}
+
+function bindAddressSuggest() {
+    var input = document.getElementById('detail_address');
+    var box = document.getElementById('addr-suggest');
+    if (!input || !box) return;
+
+    input.addEventListener('input', function () {
+        var kw = input.value.trim();
+        clearTimeout(suggestTimer);
+        if (kw.length < 2) { closeSuggest(); return; }
+        suggestTimer = setTimeout(function () { fetchSuggest(kw); }, 300);
+    });
+
+    input.addEventListener('keydown', function (e) {
+        if (box.classList.contains('d-none')) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            var n = suggestItems.length;
+            if (!n) return;
+            suggestIndex = (e.key === 'ArrowDown')
+                ? (suggestIndex + 1) % n
+                : (suggestIndex - 1 + n) % n;
+            paintSuggestActive();
+        } else if (e.key === 'Enter') {
+            if (suggestIndex >= 0 && suggestItems[suggestIndex]) {
+                e.preventDefault();
+                chooseSuggest(suggestIndex);
+            }
+        } else if (e.key === 'Escape') {
+            closeSuggest();
+        }
+    });
+
+    document.addEventListener('click', function (e) {
+        if (box.contains(e.target) || e.target === input) return;
+        closeSuggest();
+    });
+}
+
+// ===== 定位状态提示（写进可见的 #loc-status，不再只改 placeholder）=====
+function setLocStatus(msg, kind, linkHref) {
+    const box = document.getElementById('loc-status');
+    if (!box) return;
+    box.className = 'small mt-2';
+    box.textContent = '';
+    if (!msg) return;
+    const tones = { info: 'text-secondary', success: 'text-success', warn: 'text-warning', error: 'text-danger' };
+    box.classList.add(tones[kind] || 'text-secondary');
+    box.appendChild(document.createTextNode(msg));
+    if (linkHref) {
+        const a = document.createElement('a');
+        a.href = linkHref;
+        a.className = 'ms-1';
+        a.textContent = '重新登录';
+        box.appendChild(a);
+    }
+}
+
+// 输入框是否允许被地图选点覆盖：
+// 空 / 仍停在"正在…"中间态 / 上一次就是自动填入的 → 允许；用户手打的或编辑带入的原地址 → 不允许
+function shouldOverwriteAddress() {
     const input = document.getElementById('detail_address');
-    if (!navigator.geolocation) {
-        showLocationHint('浏览器不支持自动定位，请手动填写地址');
+    if (!input) return false;
+    const v = input.value.trim();
+    if (v === '' || v.indexOf('正在') === 0) return true;
+    return input.dataset.locFilled === '1';
+}
+
+function markAddressAutoFilled() {
+    const input = document.getElementById('detail_address');
+    if (input) input.dataset.locFilled = '1';
+}
+
+function clearAddressAutoFilled() {
+    const input = document.getElementById('detail_address');
+    if (input) input.dataset.locFilled = '';
+}
+
+// 统一解析后端 JSON：被 303 到登录页或返回 HTML，一律判定为登录过期
+function parseJsonResponse(res) {
+    const ct = (res.headers && res.headers.get('content-type')) || '';
+    // 303 被 fetch 自动跟随到登录页 → 判定登录过期
+    if (res.redirected) {
+        const err = new Error('session_expired');
+        err.sessionExpired = true;
+        throw err;
+    }
+    if (!res.ok) {
+        const err = new Error('http_' + res.status);
+        throw err;
+    }
+    // 接口恒返回 JSON，拿到 HTML 基本就是被重定向到了登录页
+    if (ct.indexOf('json') === -1) {
+        const err = new Error('session_expired');
+        err.sessionExpired = true;
+        throw err;
+    }
+    return res.json();
+}
+
+function handleLocError(err) {
+    if (!err || err.name === 'AbortError') return;
+    if (err.sessionExpired) {
+        setLocStatus('登录已过期，请重新登录后再操作', 'error', 'user_login.php');
         return;
     }
-    input.value = '正在获取当前位置…';
+    setLocStatus('网络异常，请稍后重试或手动填写地址', 'warn');
+}
+
+// 精度圈：半径 = 浏览器报告的 accuracy，偏多大一眼可见
+function drawAccuracyCircle(lat, lng, accuracy) {
+    clearAccuracyCircle();
+    if (!map || typeof L === 'undefined' || !accuracy || accuracy <= 0 || accuracy > 5000) return;
+    try {
+        accuracyCircle = L.circle([lat, lng], {
+            radius: accuracy,
+            color: '#dc3545',
+            weight: 1,
+            opacity: 0.6,
+            fillColor: '#dc3545',
+            fillOpacity: 0.08,
+            interactive: false
+        }).addTo(map);
+    } catch (e) {
+        accuracyCircle = null;
+    }
+}
+
+function clearAccuracyCircle() {
+    if (accuracyCircle && map) {
+        try { map.removeLayer(accuracyCircle); } catch (e) {}
+    }
+    accuracyCircle = null;
+}
+
+// 把某个点应用到地图上（记忆点复用）
+function showSavedPoint(last) {
+    if (map) {
+        map.setView([last.lat, last.lng], 17);
+        if (ensureMarker(last.lat, last.lng) && marker) marker.setLatLng([last.lat, last.lng]);
+    }
+    clearAccuracyCircle();
+    const input = document.getElementById('detail_address');
+    if (input && last.addr && shouldOverwriteAddress()) {
+        input.value = last.addr;
+        markAddressAutoFilled();
+    }
+    setLocStatus('已使用你上次校准的位置' + (last.addr ? '：' + last.addr : ''), 'success');
+    const box = document.getElementById('loc-status');
+    if (box) {
+        const a = document.createElement('a');
+        a.href = '#';
+        a.className = 'ms-1';
+        a.textContent = '重新定位';
+        a.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            getCurrentLocation(true);
+        });
+        box.appendChild(a);
+    }
+}
+
+// 获取定位：有校准记忆就用记忆，没有才走浏览器定位（forceBrowser=true 强制重新定位）
+function getCurrentLocation(forceBrowser) {
+    if (!forceBrowser) {
+        const last = readLastLoc();
+        if (last) { showSavedPoint(last); return; }
+    }
+    setLocStatus('正在获取当前位置…', 'info');
+    if (!navigator.geolocation) {
+        setLocStatus('浏览器不支持自动定位，正在尝试网络定位…', 'warn');
+        ipLocateFallback();
+        return;
+    }
     navigator.geolocation.getCurrentPosition(
         function (position) {
             const [lat, lng] = wgs84ToGcj02(position.coords.latitude, position.coords.longitude);
-            map.setView([lat, lng], 17);
-            marker.setLatLng([lat, lng]);
-            const acc = Math.round(position.coords.accuracy || 0);
-            if (acc > 500) {
-                showLocationHint('定位精度约 ' + acc + ' 米（偏差可能较大），请拖动标记到准确位置后自动补全地址');
+            if (map) {
+                map.setView([lat, lng], 17);
+                if (ensureMarker(lat, lng) && marker) marker.setLatLng([lat, lng]);
             }
-            parseBackendAddress(lat, lng);
+            const acc = Math.round(position.coords.accuracy || 0);
+            if (acc > 300) {
+                setLocStatus('当前为网络定位，精度约 ' + acc + ' 米，仅供参考 —— 红色圆圈是误差范围，请拖动标记校准到准确位置', 'warn');
+            } else if (acc > 0) {
+                setLocStatus('已获取浏览器定位，精度约 ' + acc + ' 米', 'success');
+            } else {
+                setLocStatus('已获取浏览器定位（浏览器未返回精度信息）', 'info');
+            }
+            drawAccuracyCircle(lat, lng, acc);
+            // 用户主动点按钮，允许覆盖输入框
+            parseBackendAddress(lat, lng, { overwrite: true, save: false }); // 浏览器定位不可信，不写入记忆
         },
         function (error) {
-            // 浏览器在非 https / 非 localhost 页面会直接禁用定位，退化为 IP 定位
-            fetch('addresses.php?action=ip_locate')
-                .then(res => res.ok ? res.json() : Promise.reject())
-                .then(data => {
-                    if (data && data.status === 1 && typeof data.address === 'string') {
-                        input.value = data.address;
-                        showLocationHint('已自动定位到城市（精度有限），请补充详细地址');
-                    } else {
-                        showLocationHint(data && data.msg ? data.msg : '无法自动定位，请手动填写地址');
-                    }
-                })
-                .catch(() => {
-                    const messages = {
-                        1: '未获定位授权，请允许浏览器定位或手动填写地址',
-                        2: '暂时无法获取位置，请稍后重试或手动填写地址',
-                        3: '定位超时，请重试或手动填写地址'
-                    };
-                    showLocationHint(messages[error.code] || '无法自动定位，请手动填写地址');
-                });
+            const messages = { 1: '未获定位授权', 2: '浏览器定位服务不可用', 3: '定位超时' };
+            setLocStatus((messages[error.code] || '浏览器定位失败') + '，正在尝试网络定位…', 'warn');
+            ipLocateFallback(error);
         },
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
     );
 }
 
-// 后端解析逆地理地址
-function parseBackendAddress(lat, lng) {
+// IP 定位兜底：只在输入框允许覆盖时填入，绝不覆盖用户已有内容
+function ipLocateFallback() {
     const input = document.getElementById('detail_address');
-    input.value = '正在解析附近地址…';
+    fetch('addresses.php?action=ip_locate', { headers: { 'X-Requested-With': 'fetch' } })
+        .then(function (res) { return parseJsonResponse(res); })
+        .then(function (data) {
+            if (data && data.status === 1 && typeof data.address === 'string' && data.address !== '') {
+                if (shouldOverwriteAddress()) {
+                    input.value = data.address;
+                    markAddressAutoFilled();
+                    setLocStatus('已定位到城市（精度有限），请补充详细地址', 'info');
+                } else {
+                    setLocStatus('网络定位结果：' + data.address + '（未覆盖你已填写的内容）', 'info');
+                }
+            } else {
+                setLocStatus(data && data.msg ? data.msg : '无法自动定位，请手动填写地址', 'warn');
+            }
+        })
+        .catch(handleLocError);
+}
+
+// 请求失败时不要把输入框留在"正在解析…"中间态
+function clearPendingPlaceholder(input, overwrite) {
+    if (overwrite && input && input.value === '正在解析附近地址…') input.value = '';
+}
+
+// 后端解析逆地理地址；opts.overwrite=false 时不覆盖用户已填内容
+function parseBackendAddress(lat, lng, opts) {
+    const input = document.getElementById('detail_address');
+    const overwrite = !opts || opts.overwrite !== false;
+    const allowSave = !!(opts && opts.save); // 只有用户亲自选的点才写入位置记忆
+    const seq = ++geoSeq;
+
+    if (geoAbort) {
+        try { geoAbort.abort(); } catch (e) {}
+    }
+    geoAbort = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+
+    if (overwrite) {
+        input.value = '正在解析附近地址…';
+        clearAddressAutoFilled();
+    } else {
+        setLocStatus('正在解析该点地址…', 'info');
+    }
+
     const query = new URLSearchParams({ action: 'parse_geo', lat: String(lat), lng: String(lng) });
-    fetch(`addresses.php?${query}`)
-    .then(res => res.ok ? res.json() : Promise.reject())
-    .then(data => {
-        if (data && data.status === 1 && typeof data.address === 'string' && data.address.trim() !== '') input.value = data.address;
-        else showLocationHint(data && data.msg ? data.msg : '未能解析详细地址，请手动补充');
-    })
-    .catch(() => showLocationHint('未能解析详细地址，请手动补充'));
+    fetch('addresses.php?' + query.toString(), geoAbort ? { signal: geoAbort.signal } : {})
+        .then(function (res) { return parseJsonResponse(res); })
+        .then(function (data) {
+            if (seq !== geoSeq) return; // 有更新的请求，丢弃这次结果
+            if (data && data.status === 1 && typeof data.address === 'string' && data.address.trim() !== '') {
+                if (overwrite) {
+                    input.value = data.address;
+                    markAddressAutoFilled();
+                    if (allowSave) saveLastLoc(lat, lng, data.address); // 记住用户亲自选过的点
+                    setLocStatus('已按地图选点填入地址，请补充门牌号', 'success');
+                } else {
+                    setLocStatus('该点地址：' + data.address + '（如需使用请先清空输入框再点选）', 'info');
+                }
+            } else {
+                clearPendingPlaceholder(input, overwrite);
+                setLocStatus(data && data.msg ? data.msg : '未能解析详细地址，请手动补充', 'warn');
+            }
+        })
+        .catch(function (err) {
+            if (seq !== geoSeq) return;
+            clearPendingPlaceholder(input, overwrite);
+            handleLocError(err);
+        });
 }
 
 // 自提点名称输入框随地址类型显隐（村级自提点必填）
@@ -532,6 +978,7 @@ function editAddress(data) {
     document.getElementById('receiver_name').value = data.receiver_name;
     document.getElementById('receiver_phone').value = data.receiver_phone;
     document.getElementById('detail_address').value = data.receiver_address;
+    clearAddressAutoFilled(); // 编辑带入的是用户原地址，地图选点不得直接覆盖
     document.getElementById('isDefault').checked = parseInt(data.is_default) === 1;
     var isPickup = data.addr_type === 'pickup';
     document.getElementById('addrTypeHome').checked = !isPickup;
@@ -551,6 +998,9 @@ function editAddress(data) {
 function resetForm() {
     document.getElementById('edit_id').value = "0";
     document.getElementById('address-form').reset();
+    clearAddressAutoFilled();
+    clearAccuracyCircle();
+    setLocStatus('');
     document.getElementById('form-title').innerText = "📍 新增收货地址";
     document.getElementById('submit-btn').innerText = "保存新地址";
     document.getElementById('btn-cancel-edit').classList.add('d-none');
@@ -609,5 +1059,6 @@ function deleteAddress(addressId) {
 </script>
 
 <script src="assets/vendor/bootstrap5/bootstrap.bundle.min.js"></script>
+<script src="js/sky.js?v=10" defer></script>
 </body>
 </html>

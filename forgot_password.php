@@ -93,6 +93,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
     <div class="auth-footer">© 2026 惠蒙优选 · 本站为课程演示项目</div>
 
-    <script src="js/sky.js?v=9"></script>
+    <script src="js/sky.js?v=10"></script>
 </body>
 </html>

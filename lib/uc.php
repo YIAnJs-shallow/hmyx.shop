@@ -1,5 +1,6 @@
 <?php
 // ===== 个人中心体系共享布局（京东"我的京东"式：顶部通栏 + 左侧栏 + 内容区）=====
+require_once __DIR__ . '/settings.php'; // 站点设置（站点名 / 页脚文案）
 // 使用方：user_center.php（枢纽 Dashboard）/ profile.php（修改资料）/ member.php（我的会员）。
 // 依赖 lib/shop.php 已加载（uid/csrf_field 等）；样式集中在 css/user_center.css?v=4，移动端左侧栏折叠为横向 tab。
 // function_exists 守卫：允许测试进程内重复 include。
@@ -25,9 +26,10 @@ function uc_nav_items($role) {
 // 页头 + 左侧栏 + 内容区开标签；$active 传 uc_nav_items 的键名（如 'member'），无匹配则不高亮
 function uc_page_start($title, $active = '') {
     $role = $_SESSION['role'] ?? 'guest';
-    echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">';
-    echo '<title>' . htmlspecialchars($title) . ' - 惠蒙优选</title>';
-    echo '<link rel="stylesheet" href="css/user_center.css?v=5"></head><body>';
+    echo '<!DOCTYPE html><html lang="zh-CN" class="sky-root"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">';
+    echo '<title>' . htmlspecialchars($title) . ' - ' . h(setting('site_name')) . '</title>';
+    // 深空星空皮肤（2026-12-17）：sky-theme.css 排在 user_center.css 之后覆盖；画布铺满视口
+    echo '<link rel="stylesheet" href="css/user_center.css?v=5"><link rel="stylesheet" href="css/sky-theme.css?v=6"></head><body class="sky-bg"><canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>';
     echo '<div class="uc-topbar">';
     echo '<a class="uc-logo" href="index.php">'.site_logo_svg(22).' <strong>惠蒙优选</strong> · 个人中心</a>';
     echo '<div class="uc-topbar-links"><a href="index.php">返回首页</a><a href="cart.php">🛒 购物车</a></div>';
@@ -41,7 +43,7 @@ function uc_page_start($title, $active = '') {
 
 // 内容区闭标签 + 页脚
 function uc_page_end() {
-    echo '</main></div><div class="uc-footer">惠蒙优选 · 精选好物，安心选购</div></body></html>';
+    echo '</main></div><div class="uc-footer">' . h(setting('footer_text')) . '</div><script src="js/sky.js?v=10" defer></script></body></html>';
 }
 
 // 头像点击放大预览：绑定到触发元素 id，点击时才懒创建全屏遮罩并挂到 body 末尾

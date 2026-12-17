@@ -88,7 +88,7 @@ function image_search_results(array $keywords, $limit = 12) {
     foreach ($keywords as $kw) {
         $kw = trim((string)$kw);
         if ($kw === '') continue;
-        $like = '%' . addcslashes($kw, "%_\\") . '%';
+        $like = like_contains($kw);
         $out[$kw] = rows("SELECT p.id, p.title, p.price, p.image_url, s.shop_name
             FROM products p
             LEFT JOIN shops s ON s.id = p.shop_id

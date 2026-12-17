@@ -31,7 +31,7 @@ function rejects($fn,$message) { try { $fn(); } catch (DomainException $e) { che
 function insert_user($name,$role) { global $conn; query('INSERT INTO users(username,password,role) VALUES(?,?,?)',[$name,password_hash('TestShop2026!',PASSWORD_DEFAULT),$role]); return (int)$conn->insert_id; }
 require_once __DIR__.'/../lib/admin_auth.php';
 check(count(rows('SELECT id FROM admin_roles'))===5,'RBAC roles seeded idempotently');
-check(count(rows('SELECT id FROM admin_permissions'))===14,'RBAC permissions seeded idempotently');
+check(count(rows('SELECT id FROM admin_permissions'))===16,'RBAC permissions seeded idempotently');
 query("INSERT INTO admin_users(username,password,role_id,is_super) SELECT 'qa_super',?,id,1 FROM admin_roles WHERE role_code='super'",[password_hash(bin2hex(random_bytes(20)),PASSWORD_DEFAULT)]);
 $superId=(int)$conn->insert_id;
 query("INSERT INTO admin_users(username,password,role_id) SELECT 'qa_operator',?,id FROM admin_roles WHERE role_code='order_manager'",[password_hash(bin2hex(random_bytes(20)),PASSWORD_DEFAULT)]);
@@ -1489,7 +1489,7 @@ check(strpos($rlRegHtml, '操作过于频繁') !== false, 'register rate limited
 $rlGeoScript = tempnam(sys_get_temp_dir(), 'qa_') . '.php';
 file_put_contents($rlGeoScript, '<?php $_SERVER["REQUEST_METHOD"]="GET";$_SERVER["REMOTE_ADDR"]="203.0.113.13";$_GET=["action"=>"parse_geo","lat"=>"28.1","lng"=>"112.9"];$_SESSION=["user_id"=>' . var_export($rlUserId, true) . ',"role"=>"user"];require ' . var_export(realpath(__DIR__ . '/../addresses.php'), true) . ';');
 putenv('DB_NAME=' . $testDb);
-for ($i = 0; $i < RATE_GEO_IP_MAX; $i++) query('INSERT INTO rate_limit_hits (bucket_key, hit_at) VALUES (?, NOW() - INTERVAL 1 SECOND)', [rate_limit_bucket_key('geo-ip:203.0.113.13')]);
+for ($i = 0; $i < RATE_GEO_REGEO_MAX; $i++) query('INSERT INTO rate_limit_hits (bucket_key, hit_at) VALUES (?, NOW() - INTERVAL 1 SECOND)', [rate_limit_bucket_key('geo-regeo:203.0.113.13')]);
 $rlGeoJson = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($rlGeoScript) . ' 2>NUL');
 putenv('DB_NAME');
 unlink($rlGeoScript);
@@ -1814,3 +1814,10 @@ check(strpos($auditPhpCode, 'function escHtml(s)') !== false, 'product_audit.php
 check(preg_match('/escHtml.*[&<>"\']/s', $auditPhpCode) !== 0, 'escHtml covers & < > " \' characters');
 check(strpos($auditPhpCode, '+ r.comment +') === false, 'product_audit.php no longer directly concatenates r.comment without escaping');
 echo "$assertions integration assertions passed. Test database: $testDb\n";
+// 成功即自清理：失败时走到这里之前就抛异常退出，临时库会保留供排查（30 天后由 scripts/cleanup_test_databases.php 兜底清理）
+$conn->select_db($source);
+foreach ([$testDb, $testDb . '_restore'] as $dropDb) {
+    if ($conn->query('DROP DATABASE IF EXISTS `' . str_replace('`', '``', $dropDb) . '`')) {
+        echo "已清理测试库：$dropDb\n";
+    }
+}

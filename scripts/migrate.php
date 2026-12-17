@@ -267,7 +267,9 @@ query("INSERT IGNORE INTO admin_permissions (permission_code,module,description)
     ('role.manage','权限','角色与授权管理（仅超管）'),
     ('admin.manage','管理员','管理员账号管理（仅超管）'),
     ('audit.view','审计','查看审计日志'),
-    ('coupon.manage','营销','优惠券创建与上下架')");
+    ('coupon.manage','营销','优惠券创建与上下架'),
+    ('setting.manage','系统','站点设置维护'),
+    ('system.backup','系统','数据库备份与恢复')");
 
 // 3. 角色-权限关联表
 query("CREATE TABLE IF NOT EXISTS admin_role_permissions (
@@ -448,6 +450,11 @@ add_column('order_items','sku_image','varchar(255) NULL');
 // ===== 售后退货物流：买家在商家同意退货后填写退货快递（商户确认收货前展示） =====
 add_column('after_sale_requests','return_express_company','varchar(50) NULL');
 add_column('after_sale_requests','return_express_no','varchar(100) NULL');
+
+// ===== 账号状态（P1：后台可禁用/解禁前台账号，禁用后无法登录且已登录会话被立即清退） =====
+add_column('users','status',"enum('active','disabled') NOT NULL DEFAULT 'active'");
+$userStatusIndex = one('SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME=?', ['users','idx_users_status']);
+if (!$userStatusIndex) query('ALTER TABLE users ADD INDEX idx_users_status (status)');
 
 // ===== 评价体系升级：商家回复 / 追评 / 晒图 =====
 add_column('reviews','reply_content','varchar(500) NULL');

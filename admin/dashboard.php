@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc/auth.php';
 require_permission('dashboard.view');
+require_once __DIR__ . '/inc/forms.php';
 $page_title = '仪表盘';
 
 // 商品统计
@@ -103,7 +104,7 @@ require __DIR__ . '/inc/header.php';
         <div class="dash-section">
             <h3>最近审核记录<?php if (admin_has_permission('product.audit')): ?> <a href="product_audit.php?tab=records" style="font-size:12px;color:#2563eb;font-weight:normal;text-decoration:none;">查看全部 →</a><?php endif; ?></h3>
             <?php if (empty($recentAudits)): ?>
-                <div style="text-align:center;color:#94a3b8;padding:30px 0;">暂无审核记录</div>
+                <?php admin_empty_state('还没有审核记录', '商品审核动作发生后会出现在这里。'); ?>
             <?php else: ?>
                 <table style="width:100%;border-collapse:collapse;font-size:13px;">
                     <thead>
@@ -131,7 +132,7 @@ require __DIR__ . '/inc/header.php';
         <div class="dash-section">
             <h3>分类商品分布</h3>
             <?php if (empty($categoryStats)): ?>
-                <div style="text-align:center;color:#94a3b8;padding:30px 0;">暂无分类数据</div>
+                <?php admin_empty_state('还没有分类数据', '新建分类并上架商品后，这里会显示分类分布。'); ?>
             <?php else: ?>
                 <?php $maxCnt = max(array_column($categoryStats, 'cnt')); ?>
                 <?php foreach ($categoryStats as $c): ?>

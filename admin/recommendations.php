@@ -3,6 +3,7 @@
 // 楼位白名单与查询逻辑在 lib/shop.php（home_recommend_slots / home_slot_products 等）；鉴权复用 product.manage
 require __DIR__ . '/inc/auth.php';
 require_permission('product.manage');
+require_once __DIR__ . '/inc/forms.php';
 $page_title = '首页推荐位';
 
 $error = '';
@@ -53,7 +54,7 @@ $items = rows("SELECT hr.id, hr.sort, p.title, p.price FROM home_recommendations
         </td>
     </tr>
     <?php endforeach; ?>
-    <?php if (!$items): ?><tr><td colspan="3">该楼位暂无商品</td></tr><?php endif; ?>
+    <?php if (!$items): ?><tr><td colspan="3" style="padding:0;border:none;"><?php admin_empty_state('该楼位还没有配置商品', '用上方表单选择在售商品并添加，前台对应楼层就会展示。'); ?></td></tr><?php endif; ?>
 </table>
 <?php endforeach; ?>
 <?php require __DIR__ . '/inc/footer.php'; ?>

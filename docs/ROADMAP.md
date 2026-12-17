@@ -102,6 +102,14 @@
 | P1 | **AI 智能导购**（2026-10-24 用户下发定死方案；第一阶段调研定稿：两段式召回+结构化输出+id 白名单+非流式独立页） | ✅ 2026-10-24 第二阶段完成（lib/ai_pick.php 三步编排 + ai_pick.php 独立页 + 首页 ✨ 入口；断言 452→470；真调 3 例全通过；零 DDL 零依赖） |
 | P1 | **村级自提点最小功能**（2026-10-25 用户批准；毕设"信息平台+按村集单"定位配套） | ✅ 2026-10-25 完成（aaa0af3：user_addresses 加 addr_type/pickup_point 两列幂等 + address_normalize_type/address_ship_text 下沉 lib + 表单/列表/结算落点；断言 470→478，http_flow 44 全绿；**正式库 DDL 待批**）。阶段 2 候选（未排期）：后台按自提点聚合的集单视图 |
 | P1 | **首页动效开关无法点击修复**（2026-10-25 用户实测反馈） | ✅ 2026-10-25 完成（b3a63cd：side-float 被楼层电梯 z-index 900 遮挡吞点击，提 910 + bottom 18px 错开，style.css v=9；470 断言全绿） |
+| P1 | **深空极光皮肤全站化**（2026-12-17 用户要求把登录页皮肤推广到前台其余页面、商户端、admin 后台） | ✅ 2026-12-17 完成：css/sky-theme.css 扩至 §27；全部后台页与商户端接入；中缝亮线/两段波浪修为单条连续光带（js/sky.js） |
+| P0 | **CSV 数据导出**（订单/商品/用户/审计四类，沿用列表筛选） | ✅ 2026-12-17 完成：admin/export.php，UTF-8 BOM 中文表头，上限 5 万行，每次导出写 data.export 审计 |
+| P0 | **系统设置页**（站点名/副标题/页脚文案/客服邮箱电话工时） | ✅ 2026-12-17 完成：lib/settings.php + admin/settings.php（setting.manage），前台 title/主视觉/页脚实时生效 |
+| P0 | **数据库备份/恢复** | ✅ 2026-12-17 完成：lib/backup.php + admin/backup.php（system.backup，仅超管）；恢复需输入「恢复」+ 管理员密码，恢复前自动打安全快照；临时库验证一致后已清理 |
+| P1 | **用户详情页 + 账号禁用/解禁**（2026-12-17 用户批准的 P1 第一项） | ✅ 2026-12-17 完成：admin/user_detail.php；users.status 列（迁移已写入 scripts/migrate.php）；禁用后无法登录、已登录会话被 uid() 立即清退；操作写 user.status.* / user.role.change 审计 |
+| P1 | **独立退款/售后列表**（原先混在订单页） | ✅ 2026-12-17 完成：admin/refunds.php 聚合 refund_requests 与 after_sale_requests，按类型/状态/订单号/用户筛选，动作复用 order_action.php 并回跳本页 |
+| P1 | **后台窄屏汉堡菜单 + 表格横向滚动** | ✅ 2026-12-17 完成：≤860px 导航收成「☰ 菜单」，表格整表横向滚动、单元格不折行（修复审计表 success 折行） |
+| P1 | **统一空态组件** | ✅ 2026-12-17 完成：admin/inc/forms.php 的 admin_empty_state()（css §26），已接入订单/用户/商品审核/优惠券/推荐位/秒杀/搜索词/审计/退款售后/仪表盘 |
 
 ### 开工方案：滚动交互舒适化（2026-10-22，用户 Q1-Q6 全同意）
 
@@ -247,6 +255,10 @@
 
 ## 已完成（近期）
 
+- `（本次 2026-12-17 收尾轮）` 测试库自动化清理闭环：`scripts/cleanup_test_databases.php`（30 天保留、四重安全校验、默认演练、`--execute` 才删、日志 `storage/logs/db-cleanup.log`）+ `scripts/cleanup_test_databases.bat` + Windows 计划任务 `Huimeng-CleanTestDB`（每日 03:30）；首轮已清空历史 230 个 `shop_test_*`（释放 373.76 MB，失败 0）；`tests/integration.php` 成功跑完即自删临时库（失败时保留供排查，由 30 天规则兜底）
+- `（本次 2026-12-17 收尾轮）` P2-1 会话空闲超时 + Cookie 加固：前台 2 小时 / 后台 30 分钟无操作失效（`SESSION_IDLE_FRONT/ADMIN`），会话 ID 每 30 分钟轮换，Session Cookie 统一 `path=/ HttpOnly SameSite=Lax`、HTTPS 下自动加 Secure；首次带登录态的请求只初始化时间戳不误判；超时清空会话并在登录页给出「登录状态已超时」提示（admin/login.php 新增 `admin_notice` 展示）
+- `（本次 2026-12-17 收尾轮）` P2-2 LIKE 前缀通配治理：20 万行基准实测（单列 41ms / 双列 58ms 全扫，前缀 LIKE 走索引 0.9ms）→ 维持 LIKE 方案不改表结构，新增 `like_keyword()/like_contains()`（`lib/util.php`）统一做通配符转义 + 50 字截断，收敛 index.php / admin products·users·refunds·export / ai_pick / image_search / search_suggest 全部入口；实测搜索 `%` 由“命中全部 21 件”变为“仅命中标题含字面 % 的 1 件”
+- `（本次 2026-12-17 收尾轮）` P2-3 统一错误页：`lib/errors.php`（`error_page_render()` + `set_exception_handler` + `register_shutdown_function` 兜底，CLI 自动跳过）+ 根目录 `error.php` + `.htaccess` ErrorDocument；403/404/500/503 统一深空极光卡片样式（CSS §28），后台权限不足、IP 白名单拒绝、DB 未连接也走同一套页面；AJAX 请求自动改回 JSON
 - `（本次）` pay_notify 金额比对增强（用户已批准）：回调 total_amount 与库内应付比对（口径同 pay.php），不符应答 fail 并记日志；新增 ALIPAY_VERIFY_KEY_OVERRIDE 测试注入口径（同 GATEWAY_OVERRIDE 惯例，不触 secrets）；断言 263→265 全绿
 - `cecd153` 规范文件改版检查点提交（AGENTS.md 指针化 + CLAUDE.md + PROJECT-LEAD.md）
 - `（本次）` 售后口径修复：① 退款三处（仅退款/退货退款/拼团超时）事务内返还积分抵扣，复用 grant_points 同向幂等；② 退货退款不再积累等级消费——shipped 订单售后完成置 cancelled（与仅退款/拼团口径一致），已 completed 订单保持完成态（终身制不扣减）。断言 259→263 全绿
@@ -269,6 +281,8 @@
 | Typesense | 27k | 活跃 | GPL-3.0 | 独立服务 | — | 许可证红线，排除 |
 
 推荐：商品量 < 千级前维持 LIKE；若拍板升级，选 MySQL FULLTEXT ngram（FULLTEXT + LIKE 兜底混合）。
+
+**2026-12-17 结论（P2-2 已落地）**：维持 LIKE 不改表结构。20 万行基准实测：`LIKE '%kw%'` 单列 41ms / 双列 58ms（type=index 全扫，B-tree 对前缀通配天然无效），同数据 `LIKE 'kw%'` 走索引 0.9ms。已做的低成本收紧：全站 LIKE 入口统一走 `like_contains()`（`%`/`_`/`\` 转义 + 50 字截断），普通买家搜 `%` 不再命中整站；当 `products` 破 10 万行、或搜索耗时超过 100ms 时再启动 FULLTEXT ngram 升级（届时需先出开工方案）。
 
 ## 待拍板：微信公众号接入对比表（2026-10-22，只调研未写代码，用户提案"确实要部署到微信"）
 

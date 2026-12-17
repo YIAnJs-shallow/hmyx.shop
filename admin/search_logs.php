@@ -2,6 +2,7 @@
 // 搜索词分析看板：近 30 天搜索日志聚合（次数/无结果次数/平均命中/最近时间）+ 无结果词缺口列表，指导选品与补词
 require __DIR__ . '/inc/auth.php';
 require_permission('dashboard.view');
+require_once __DIR__ . '/inc/forms.php';
 $page_title = '搜索词分析';
 
 $summary = one("SELECT COUNT(*) AS total_searches,
@@ -41,7 +42,7 @@ require __DIR__ . '/inc/header.php'; ?>
     <tr><td><?= h($g['keyword']) ?></td><td><?= (int)$g['searches'] ?></td><td><?= h($g['last_searched_at']) ?></td></tr>
     <?php endforeach; ?>
     <?php if (!$gapKeywords): ?>
-    <tr><td colspan="3">暂无数据</td></tr>
+    <tr><td colspan="3" style="padding:0;border:none;"><?php admin_empty_state('没有"有搜索无结果"的关键词', '说明当前搜索都能命中商品，暂无补词需求。'); ?></td></tr>
     <?php endif; ?>
 </table>
 <h2>热搜关键词 TOP 100</h2>
@@ -51,7 +52,7 @@ require __DIR__ . '/inc/header.php'; ?>
     <tr><td><?= h($t['keyword']) ?></td><td><?= (int)$t['searches'] ?></td><td><?= (int)$t['no_result'] ?></td><td><?= h($t['avg_results']) ?></td><td><?= h($t['last_searched_at']) ?></td></tr>
     <?php endforeach; ?>
     <?php if (!$topKeywords): ?>
-    <tr><td colspan="5">暂无数据</td></tr>
+    <tr><td colspan="5" style="padding:0;border:none;"><?php admin_empty_state('还没有搜索记录', '买家在前台搜索商品后，关键词会按热度汇总到这里。'); ?></td></tr>
     <?php endif; ?>
 </table>
 <?php require __DIR__ . '/inc/footer.php'; ?>

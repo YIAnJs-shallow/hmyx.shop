@@ -30,17 +30,20 @@
  */
 ?>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="sky-root">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>惠蒙优选 - 精选优质商城</title>
+    <title><?= h(setting('site_name')) ?> - <?= h(setting('site_slogan')) ?></title>
     <!-- shop.css 提供推荐板块的卡片类名；style.css 在后以保持整页现有观感 -->
     <link rel="stylesheet" href="css/shop.css?v=13">
     <link rel="stylesheet" href="css/style.css?v=9">
     <link rel="stylesheet" href="css/user_menu.css?v=2">
+    <!-- 深空星空皮肤：全屏极光画布（2026-12-17 与登录页统一） -->
+    <link rel="stylesheet" href="css/sky-theme.css?v=6">
 </head>
-<body class="page-home">
+<body class="page-home sky-bg">
+<canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>
         <header>
         <div class="logo">
             <?php // 全站统一品牌 logo：公共函数输出（与 page_start/uc 侧栏同源），改 logo 只改 lib/shop.php 一处
@@ -80,11 +83,10 @@
         </nav>
     </header>
 
-    <!-- 深空 Hero 横幅：低密度 Canvas 天空（js/sky.js data-density="low"）+ 渐变标语 + 搜索框整组迁入 -->
+    <!-- 深空 Hero 横幅：天空画布已提升为整页 fixed 层（见 body 后 #sky-canvas），此处仅留内容 -->
     <section class="home-hero">
-        <canvas id="sky-canvas" class="hero-canvas" data-density="low" aria-hidden="true"></canvas>
         <div class="hero-inner">
-            <h1 class="hero-brand">惠蒙优选 · 好货精选</h1>
+            <h1 class="hero-brand"><?= h(setting('site_name')) ?> · <?= h(setting('site_slogan')) ?></h1>
             <div class="search-bar-container" style="position: relative;">
             <form action="index.php" method="GET" class="search-form">
                 <input type="text" name="keyword" id="search-keyword" class="search-input" autocomplete="off" placeholder="🔍 输入商品名称关键词搜索..." value="<?php echo htmlspecialchars($keyword); ?>">
@@ -609,6 +611,6 @@ if ('IntersectionObserver' in window) {
     </script>
 
     <!-- Hero 深空天空（低密度：80 星 / 2 光带，无流星无彗星；登录/注册页仍用全屏正常密度） -->
-    <script src="js/sky.js?v=9"></script>
+    <script src="js/sky.js?v=10"></script>
 </body>
 </html>

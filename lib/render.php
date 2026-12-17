@@ -1,5 +1,6 @@
 <?php
 // 页面骨架渲染（自 lib/shop.php 拆出，逻辑逐字未改）
+require_once __DIR__ . '/settings.php'; // 站点设置（站点名 / 页脚文案）
 
 
 // ===== 全站统一品牌 logo（2026-10-21）：SVG 商标此前只在首页内联，其余页面是纯文字，统一抽公共函数复用 =====
@@ -17,7 +18,8 @@ function site_logo_html(): string {
 
 
 function page_start($title) {
-    echo '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'.h($title).' · 惠蒙优选</title><link rel="stylesheet" href="css/shop.css?v=13"></head><body><header>'.site_logo_html().'<nav><a href="index.php">选购商品</a><a href="cart.php">购物车</a><a href="favorites.php">收藏</a><a href="my_coupons.php">优惠券</a><a href="my_orders.php">我的订单</a><a href="groups.php">我的拼团</a><a href="notifications.php">消息';
+    // 深空星空皮肤（2026-12-17）：skin 层 sky-theme.css 必须排在 shop.css 之后才覆盖得动
+    echo '<!doctype html><html lang="zh-CN" class="sky-root"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'.h($title).' · '.h(setting('site_name')).'</title><link rel="stylesheet" href="css/shop.css?v=13"><link rel="stylesheet" href="css/sky-theme.css?v=6"></head><body class="sky-bg"><canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas><header>'.site_logo_html().'<nav><a href="index.php">选购商品</a><a href="cart.php">购物车</a><a href="favorites.php">收藏</a><a href="my_coupons.php">优惠券</a><a href="my_orders.php">我的订单</a><a href="groups.php">我的拼团</a><a href="notifications.php">消息';
     if (!empty($_SESSION['user_id'])) {
         // 未读角标：一次性 COUNT 查询
         $unread = (int)one('SELECT COUNT(*) AS n FROM user_notifications WHERE user_id=? AND read_at IS NULL', [(int)$_SESSION['user_id']])['n'];
@@ -36,7 +38,8 @@ function page_end() {
     if (!empty($_SESSION['user_id'])) {
         $dockCart = (int)one('SELECT COALESCE(SUM(quantity),0) AS q FROM cart WHERE user_id=?', [(int)$_SESSION['user_id']])['q'];
     }
-    echo '</main><footer>惠蒙优选 · 精选好物，安心选购</footer>';
+    echo '</main><footer>'.h(setting('footer_text'))
+        .'<span class="footer-support">客服邮箱 '.h(setting('support_email')).' · 电话 '.h(setting('support_phone')).' · '.h(setting('service_hours')).'</span></footer>';
     // 全前台右侧悬浮 dock（京东式）：默认潜藏，滚动超 300px 浮现（.dock-on），纯 CSS/JS 无依赖
     echo '<div class="site-dock" id="site-dock">'
         . '<button type="button" class="dock-btn" id="dock-top" title="回到顶部">🔝</button>'
@@ -53,7 +56,7 @@ function page_end() {
         . 'var sync=function(){mt.style.opacity=localStorage.getItem("hm_motion")==="0"?"0.4":"1";};'
         . 'mt.addEventListener("click",function(){localStorage.setItem("hm_motion",localStorage.getItem("hm_motion")==="0"?"1":"0");sync();location.reload();});sync();}'
         . '})();</script>';
-    echo '</body></html>';
+    echo '<script src="js/sky.js?v=10" defer></script></body></html>';
 }
 
 

@@ -46,12 +46,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="sky-root">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>修改密码 - 惠蒙优选管理后台</title>
     <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/sky-theme.css?v=17">
     <style>
         body { display: flex; align-items: center; justify-content: center; min-height: 100vh;
                background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #312e81 100%); }
@@ -74,7 +75,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .msg-ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
     </style>
 </head>
-<body>
+<body class="sky-bg">
+<canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>
     <div class="admin-login-box">
         <h1>修改密码</h1>
         <div class="sub">账号：<?php echo h($_SESSION['admin']['username']); ?></div>
@@ -104,5 +106,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <button type="submit" class="btn">确认修改</button>
         </form>
     </div>
+<script src="../js/sky.js?v=10" defer></script>
 </body>
 </html>

@@ -235,20 +235,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="sky-root">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>发布新商品</title>
     <link href="assets/vendor/bootstrap5/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.css">
+    <!-- 深空星空皮肤（2026-12-17 与登录页统一背景） -->
+    <link rel="stylesheet" href="css/sky-theme.css?v=17">
     <style>
         body { background-color: #f8f9fa; }
         .main-container { max-width: 760px; margin: 20px auto 40px; }
         .card { border: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
     </style>
 </head>
-<body>
+<body class="sky-bg">
+<canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>
 
 <div class="container main-container">
     <!-- 顶部导航 -->
@@ -403,5 +406,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     });
 })();
 </script>
+<script src="js/sky.js?v=10" defer></script>
 </body>
 </html>

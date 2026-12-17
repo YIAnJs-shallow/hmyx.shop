@@ -203,10 +203,10 @@ function home_slot_products($slot, $limit = 8) {
 function search_suggest_words($keyword) {
     $keyword = trim((string)$keyword);
     if (mb_strlen($keyword) < 2 || mb_strlen($keyword) > 100) return [];
-    $like = addcslashes($keyword, "%_\\");
+    $like = addcslashes(like_keyword($keyword), "%_\\");
     $words = [];
     foreach (rows('SELECT keyword, COUNT(*) AS n FROM search_logs WHERE keyword LIKE ? GROUP BY keyword HAVING n >= 2 ORDER BY n DESC, keyword ASC LIMIT 5', [$like.'%']) as $row) $words[] = $row['keyword'];
-    foreach (rows("SELECT p.title FROM products p WHERE p.status=1 AND p.audit_status='approved' AND (p.shop_id IS NULL OR EXISTS (SELECT 1 FROM shops s WHERE s.id=p.shop_id AND s.status=1)) AND p.title LIKE ? ORDER BY p.id DESC LIMIT 5", ['%'.$like.'%']) as $row) {
+    foreach (rows("SELECT p.title FROM products p WHERE p.status=1 AND p.audit_status='approved' AND (p.shop_id IS NULL OR EXISTS (SELECT 1 FROM shops s WHERE s.id=p.shop_id AND s.status=1)) AND p.title LIKE ? ORDER BY p.id DESC LIMIT 5", [like_contains($keyword)]) as $row) {
         if (!in_array($row['title'], $words, true)) $words[] = $row['title'];
     }
     return array_slice($words, 0, 8);

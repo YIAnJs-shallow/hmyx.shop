@@ -107,8 +107,10 @@ function ai_pick_candidates(array $extract) {
         $where = " WHERE $vis";
         $params = [];
         $orParts = [];
+        // 去重 + 上限 5 个：每个关键词都会展开成一次 title/detail 双列扫描，OR 越多越慢
+        $keywords = array_slice(array_values(array_unique(array_filter(array_map('trim', $keywords), 'strlen'))), 0, 5);
         foreach ($keywords as $kw) {
-            $like = '%' . addcslashes($kw, "%_\\") . '%';
+            $like = like_contains($kw);
             $orParts[] = '(p.title LIKE ? OR p.detail LIKE ?)';
             $params[] = $like;
             $params[] = $like;
@@ -116,7 +118,7 @@ function ai_pick_candidates(array $extract) {
         if ($orParts) $where .= ' AND (' . implode(' OR ', $orParts) . ')';
         if ($ex['category'] !== '') {
             $where .= ' AND p.category_id IN (SELECT id FROM categories WHERE category_name LIKE ?)';
-            $params[] = '%' . addcslashes($ex['category'], "%_\\") . '%';
+            $params[] = like_contains($ex['category'], 30);
         }
         if ($ex['price_min'] !== null) { $where .= ' AND p.price >= ?'; $params[] = (float)$ex['price_min']; }
         if ($ex['price_max'] !== null) { $where .= ' AND p.price <= ?'; $params[] = (float)$ex['price_max']; }

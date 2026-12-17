@@ -17,6 +17,18 @@ function shop_cert_list($shopRow) {
 
 function uid() {
     if (empty($_SESSION['user_id'])) login_redirect(current_page_url());
+    // 账号被平台禁用或已删除：当次请求即清登录态并跳登录页（后台 user_detail.php 可解禁）
+    static $account_status = null;
+    if ($account_status === null) {
+        $row = one('SELECT status FROM users WHERE id=?', [(int)$_SESSION['user_id']]);
+        $account_status = $row ? ($row['status'] ?? 'active') : 'deleted';
+    }
+    if ($account_status !== 'active') {
+        $message = $account_status === 'deleted' ? '账号不存在，请重新登录' : '账号已被平台禁用，请联系客服';
+        unset($_SESSION['user_id'], $_SESSION['username'], $_SESSION['role']);
+        $_SESSION['notice'] = $message;
+        login_redirect('user_login.php');
+    }
     return (int)$_SESSION['user_id'];
 }
 
@@ -53,6 +65,26 @@ function after_sale_status_name($status) {
     return ['pending'=>'待商家处理','approved'=>'商家已同意，请寄回商品','rejected'=>'商家已拒绝','received'=>'商家已收货，待支付渠道退款','refunded'=>'退货退款已完成'][$status] ?? $status;
 }
 
+
+// ===== 模糊检索参数（2026-12-17 P2-2）=====
+// 现状：全站检索走 LIKE '%关键词%'，前缀通配无法命中 B-tree 索引，等价于一次覆盖扫描
+// （20 万行实测：单列 41ms / 双列 58ms；同样数据用前缀 LIKE 'x%' 走索引仅 0.9ms）。
+// 当前商品量级（几十行）远未到瓶颈，故维持 LIKE 方案不改表结构，只做两件低成本收紧：
+// 1) 统一转义 % _ \，避免用户输入单个 % 变成“全表命中”；2) 统一截断长度，避免超长串拖慢扫描。
+if (!function_exists('like_keyword')) {
+    function like_keyword($raw, $maxLength = 50) {
+        $s = trim((string)$raw);
+        if ($s === '') return '';
+        return mb_substr($s, 0, $maxLength, 'UTF-8');
+    }
+}
+// 生成 "%关键词%" 参数：通配符转义后交给 LIKE，用户输入的 % 只按字面匹配
+if (!function_exists('like_contains')) {
+    function like_contains($raw, $maxLength = 50) {
+        $s = like_keyword($raw, $maxLength);
+        return $s === '' ? '%' : '%' . addcslashes($s, "%_\\") . '%';
+    }
+}
 
 // ===== 消息中心：站内通知写入（失败仅记日志，不影响主流程） =====
 function notify($userId, $type, $title, $body, $link = '') {

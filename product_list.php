@@ -172,13 +172,15 @@ foreach ($products as $p) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="sky-root">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>商品列表管理</title>
     <link href="assets/vendor/bootstrap5/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.css">
+    <!-- 深空星空皮肤（2026-12-17 与登录页统一背景） -->
+    <link rel="stylesheet" href="css/sky-theme.css?v=17">
     <style>
         body { background: #f1f5f9; }
         .main-container { max-width: 960px; margin: 24px auto 48px; }
@@ -204,7 +206,8 @@ foreach ($products as $p) {
         .btn-outline-success:hover { background: #2563eb; border-color: #2563eb; }
     </style>
 </head>
-<body>
+<body class="sky-bg">
+<canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>
 
 <div class="container main-container">
     <!-- 顶部导航 -->
@@ -459,5 +462,6 @@ document.addEventListener('click', function (e) {
 </script>
 
 <script src="assets/vendor/bootstrap5/bootstrap.bundle.min.js"></script>
+<script src="js/sky.js?v=10" defer></script>
 </body>
 </html>

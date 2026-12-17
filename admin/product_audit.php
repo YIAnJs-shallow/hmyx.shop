@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc/auth.php';
 require_permission('product.audit');
+require_once __DIR__ . '/inc/forms.php';
 $page_title = '商品审核';
 
 // ==================== 商品审核中心（管理员） ====================
@@ -240,7 +241,7 @@ $tab_titles = ['pending' => '待审核', 'approved' => '已通过', 'rejected' =
     </div>
 
     <?php if (empty($rows)): ?>
-        <div class="empty-tip"><?php echo $tab === 'pending' ? '暂无待审核的商品' : '暂无数据'; ?></div>
+        <div class="empty-tip" style="padding:0;background:none;border:none;"><?php admin_empty_state($tab === 'pending' ? '当前没有待审核的商品' : '这里还没有记录', $tab === 'pending' ? '商户提交新商品后会自动进入待审列表，通过或驳回都会写入审核记录。' : '换个页签或等新的审核动作发生。'); ?></div>
     <?php elseif ($tab === 'records'): ?>
         <table class="crud-table">
             <tr>

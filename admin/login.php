@@ -11,6 +11,9 @@ admin_require_allowed_ip();
 if (is_admin_logged_in()) { refresh_admin_session(); if (is_admin_logged_in()) { header('Location: index.php', true, 303); exit; } }
 
 $message = '';
+// 一次性提示（会话空闲超时由 lib/security.php 写入 admin_notice）
+$flash_notice = (string)($_SESSION['admin_notice'] ?? '');
+unset($_SESSION['admin_notice']);
 $next = admin_safe_next_url($_POST['next'] ?? $_GET['next'] ?? '');
 $username_input = '';
 
@@ -80,12 +83,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="sky-root">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>管理后台登录 - 惠蒙优选</title>
     <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/sky-theme.css?v=17">
     <style>
         body { display: flex; align-items: center; justify-content: center; min-height: 100vh;
                background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #312e81 100%); }
@@ -107,14 +111,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .btn-login:hover { filter: brightness(1.08); }
         .msg { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; padding: 10px 12px;
                border-radius: 8px; margin-bottom: 16px; font-size: 0.88rem; text-align: center; }
+        .msg-info { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
         .back-link { display: block; text-align: center; margin-top: 20px; font-size: 0.85rem; color: #64748b; }
     </style>
 </head>
-<body>
+<body class="sky-bg">
+<canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>
     <div class="admin-login-box">
         <h1>惠蒙优选 · 管理后台</h1>
         <div class="sub">仅限授权管理员访问</div>
 
+        <?php if ($flash_notice !== ''): ?><div class="msg msg-info"><?php echo h($flash_notice); ?></div><?php endif; ?>
         <?php if (!empty($message)): ?><div class="msg"><?php echo h($message); ?></div><?php endif; ?>
 
         <form action="login.php" method="POST"><?php echo csrf_field(); ?>
@@ -139,5 +146,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <a class="back-link" href="../index.php">← 返回商城前台</a>
     </div>
+<script src="../js/sky.js?v=10" defer></script>
 </body>
 </html>

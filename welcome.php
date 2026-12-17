@@ -146,6 +146,6 @@ $is_logged_in = isset($_SESSION['user_id']) || isset($_SESSION['username']);
 
     <?php require_once __DIR__.'/lib/site_footer.php'; render_site_footer(); ?>
     </div>
-    <script src="js/sky.js?v=9"></script>
+    <script src="js/sky.js?v=10"></script>
 </body>
 </html>

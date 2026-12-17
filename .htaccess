@@ -10,6 +10,11 @@ RewriteEngine On
 RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L]
 RewriteRule ^(?:backup_[^/]+|config|lib|scripts|tests|views|\.claude|\.codex|\.agents)(?:/|$) - [F,L]
 
+# 统一错误页：404/500 都走同款深空极光页面（error.php 读 REDIRECT_STATUS 取原始状态码）
+ErrorDocument 404 /my_project/error.php
+ErrorDocument 403 /my_project/error.php
+ErrorDocument 500 /my_project/error.php
+
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "SAMEORIGIN"

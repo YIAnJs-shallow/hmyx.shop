@@ -1,5 +1,5 @@
 <?php
-require __DIR__.'/inc/auth.php'; require_permission('order.view');
+require __DIR__.'/inc/auth.php'; require_permission('order.view'); require __DIR__.'/inc/forms.php';
 $page_title='订单与售后';
 function backend_order_button($id,$action,$label) { if (!admin_has_permission('order.refund')) return ''; return '<form method="post" action="order_action.php" class="inline">'.csrf_field().'<input type="hidden" name="order_id" value="'.(int)$id.'"><button name="action" value="'.h($action).'">'.h($label).'</button></form>'; }
 $status=$_GET['status'] ?? 'paid'; if($status==='unshipped') $status='paid';
@@ -12,7 +12,8 @@ $orders=rows('SELECT o.*,r.status AS refund_status,r.reason,a.status AS after_sa
 $unreadMessages=order_message_unread_counts(array_column($orders,'id'),'admin');
 require __DIR__.'/inc/header.php';
 echo '<p><a href="index.php">返回后台首页</a></p><nav class="tabs">'; foreach($states as $key=>$label) echo '<a class="'.($status===$key?'active':'').'" href="?status='.$key.'">'.$label.'</a>'; echo '</nav>';
-if(!$orders) echo '<section class="card empty">暂无符合条件的订单</section>';
+if (admin_has_permission('order.view')) echo '<p><a class="export-link" href="export.php?type=orders&status='.h($status).'">导出当前筛选为 CSV</a></p>';
+if(!$orders) admin_empty_state('没有符合条件的订单', '换个状态筛选，或到"全部订单"看看；买家下单后会出现在这里。');
 foreach($orders as $order): $id=(int)$order['id']; ?>
 <section class="card"><h2><?=h($order['order_no'])?> <span class="badge"><?=h(status_name($order['status']))?></span></h2><p class="price">¥ <?=h($order['total_amount'])?></p>
 <?php foreach(rows('SELECT i.*,COALESCE(i.product_title,p.title,\'历史商品\') AS title FROM order_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.order_id=?',[$id]) as $item): ?><p><?=h($item['title'])?> × <?=(int)$item['quantity']?></p><?php endforeach; ?>

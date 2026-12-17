@@ -290,6 +290,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
     </script>
 
-    <script src="js/sky.js?v=9"></script>
+    <script src="js/sky.js?v=10"></script>
 </body>
 </html>

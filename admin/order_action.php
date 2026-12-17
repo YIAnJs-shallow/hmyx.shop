@@ -31,5 +31,7 @@ try {
     audit_log('order.' . $action, 'order', (string)$id, ['error' => $e->getMessage()], 'failure');
     $_SESSION['admin_notice'] = $e instanceof DomainException ? $e->getMessage() : '操作未完成，请刷新后重试';
 }
-header('Location: orders.php', true, 303);
+// 处理完成回到来源列表：refunds=退款/售后页，默认订单页
+$back = ($_POST['return'] ?? '') === 'refunds' ? 'refunds.php' : 'orders.php';
+header('Location: ' . $back, true, 303);
 exit;

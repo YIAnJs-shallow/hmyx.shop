@@ -14,10 +14,10 @@ foreach ($stats['status_dist'] as $st => $cnt) $chartStatus[] = ['name' => $stat
 foreach ($stats['payment_dist'] as $pm => $cnt) $chartPayment[] = ['name' => $paymentLabels[$pm] ?? $pm, 'value' => (int)$cnt];
 $chartTop = array_map(static function ($t) { return ['name' => $t['title'], 'value' => (int)$t['sold']]; }, $stats['top_products']);
 function stats_card($label, $value, $sub = '') {
-    echo '<div style="flex:1;min-width:180px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:18px;box-shadow:var(--shadow-sm);">';
-    echo '<div style="color:#64748b;font-size:.85rem;">' . h($label) . '</div>';
-    echo '<div style="font-size:1.5rem;font-weight:700;color:#0f172a;margin-top:6px;">' . h($value) . '</div>';
-    if ($sub !== '') echo '<div style="color:#64748b;font-size:.8rem;margin-top:4px;">' . h($sub) . '</div>';
+    echo '<div style="flex:1;min-width:180px;background:rgba(15,22,38,0.9);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:18px;box-shadow:var(--shadow-sm);">';
+    echo '<div style="color:#94a3b8;font-size:.85rem;">' . h($label) . '</div>';
+    echo '<div style="font-size:1.5rem;font-weight:700;color:#f1f5f9;margin-top:6px;">' . h($value) . '</div>';
+    if ($sub !== '') echo '<div style="color:#94a3b8;font-size:.8rem;margin-top:4px;">' . h($sub) . '</div>';
     echo '</div>';
 }
 require __DIR__ . '/inc/header.php'; ?>
@@ -37,9 +37,9 @@ require __DIR__ . '/inc/header.php'; ?>
 
 <h2>可视化总览（近 30 天）</h2>
 <div style="display:flex;flex-wrap:wrap;gap:14px;">
-    <div id="chart-status" style="flex:1;min-width:280px;height:320px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;"></div>
-    <div id="chart-payment" style="flex:1;min-width:280px;height:320px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;"></div>
-    <div id="chart-top" style="flex:2;min-width:420px;height:320px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;"></div>
+    <div id="chart-status" style="flex:1;min-width:280px;height:320px;background:rgba(15,22,38,0.9);border:1px solid rgba(255,255,255,0.12);border-radius:8px;"></div>
+    <div id="chart-payment" style="flex:1;min-width:280px;height:320px;background:rgba(15,22,38,0.9);border:1px solid rgba(255,255,255,0.12);border-radius:8px;"></div>
+    <div id="chart-top" style="flex:2;min-width:420px;height:320px;background:rgba(15,22,38,0.9);border:1px solid rgba(255,255,255,0.12);border-radius:8px;"></div>
 </div>
 
 <h2>近 30 天订单状态分布</h2>
@@ -80,26 +80,35 @@ require __DIR__ . '/inc/header.php'; ?>
 (function () {
     if (typeof echarts === 'undefined') return; // 库加载失败时静默退出，表格仍完整可用
     var data = <?= json_encode(['status' => $chartStatus, 'payment' => $chartPayment, 'top' => $chartTop], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    function emptyBox(el, title) {
+        el.innerHTML = '<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;">'
+            + '<div style="font-size:14px;font-weight:700;color:#f1f5f9;">' + title + '</div>'
+            + '<div style="font-size:12px;color:#64748b;">暂无数据</div></div>';
+    }
     function pie(id, rows, title) {
         var el = document.getElementById(id);
         if (!el) return;
+        if (!rows || !rows.length) { emptyBox(el, title); return; }
         echarts.init(el).setOption({
-            title: { text: title, left: 'center', textStyle: { fontSize: 14 } },
+            textStyle: { color: '#cbd5e1' },
+            title: { text: title, left: 'center', textStyle: { fontSize: 14, color: '#f1f5f9' } },
             tooltip: { trigger: 'item' },
-            series: [{ type: 'pie', radius: ['35%', '65%'], center: ['50%', '58%'], data: rows, label: { formatter: '{b}: {c}' } }]
+            series: [{ type: 'pie', radius: ['35%', '65%'], center: ['50%', '58%'], data: rows, stillShowZeroSum: false, itemStyle: { borderColor: 'rgba(15,22,38,0.9)', borderWidth: 2 }, label: { formatter: '{b}: {c}', color: '#cbd5e1' }, labelLine: { lineStyle: { color: 'rgba(255,255,255,0.25)' } } }]
         });
     }
     pie('chart-status', data.status, '订单状态分布');
     pie('chart-payment', data.payment, '支付方式分布');
     var top = document.getElementById('chart-top');
     if (top) {
+        if (!data.top || !data.top.length) { emptyBox(top, '销量 TOP10 商品'); return; }
         var rows = data.top.slice().reverse(); // 横向条形自下而上绘制，反转使第一名在顶部
         echarts.init(top).setOption({
-            title: { text: '销量 TOP10 商品', left: 'center', textStyle: { fontSize: 14 } },
+            textStyle: { color: '#cbd5e1' },
+            title: { text: '销量 TOP10 商品', left: 'center', textStyle: { fontSize: 14, color: '#f1f5f9' } },
             tooltip: { trigger: 'item' },
             grid: { left: 150, right: 30, top: 40, bottom: 30 },
-            xAxis: { type: 'value', minInterval: 1 },
-            yAxis: { type: 'category', data: rows.map(function (r) { return r.name.length > 10 ? r.name.slice(0, 10) + '…' : r.name; }) },
+            xAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.08)' } } },
+            yAxis: { type: 'category', axisLabel: { color: '#94a3b8' }, data: rows.map(function (r) { return r.name.length > 10 ? r.name.slice(0, 10) + '…' : r.name; }) },
             series: [{ type: 'bar', data: rows.map(function (r) { return r.value; }), barMaxWidth: 18 }]
         });
     }

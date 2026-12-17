@@ -31,10 +31,11 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     }); header('Location: products.php',true,303); exit;
 }
 $page=max(1,(int)($_GET['page'] ?? 1));$offset=($page-1)*20;$q=trim($_GET['q'] ?? '');
-$params=['%'.$q.'%'];$count=(int)one('SELECT COUNT(*) n FROM products WHERE title LIKE ?',$params)['n'];
+$params=[like_contains($q)];$count=(int)one('SELECT COUNT(*) n FROM products WHERE title LIKE ?',$params)['n'];
 $products=rows('SELECT * FROM products WHERE title LIKE ? ORDER BY id DESC LIMIT 20 OFFSET '.$offset,$params);
 require __DIR__.'/inc/header.php'; ?>
 <h1>商品管理</h1><form><input name="q" value="<?=h($q)?>" placeholder="搜索商品"><button>搜索</button></form>
+<p><a class="export-link" href="export.php?type=products&q=<?=h(rawurlencode($q))?>">导出当前筛选为 CSV</a></p>
 <?php if(admin_has_permission('product.manage')): ?><form method="post" class="card"><?=csrf_field()?><label>新商品名称 <input name="title" maxlength="100" required></label><label>价格 <input name="price" required></label><label>库存 <input type="number" name="stock" min="0" required></label><button name="action" value="create">创建平台商品（下架）</button></form><?php endif; ?>
 <?php foreach($products as $p): ?><section class="card"><h2><?=h($p['title'])?></h2><p>编号 <?=(int)$p['id']?> · ¥ <?=h($p['price'])?> · 库存 <?=(int)$p['stock']?> · <?=h($p['audit_status'])?> · <?=(int)$p['status']?'上架':'下架'?></p>
 <?php if(admin_has_permission('product.manage')): ?>

@@ -5,7 +5,7 @@ require_once __DIR__ . '/coupon.php';
 
 /** 账号登录：用户名、邮箱或手机号任一命中即返回用户（含密码哈希供 login_account 校验） */
 function find_user_by_login_identifier($identifier) {
-    return one('SELECT id, username, password, role FROM users WHERE username=? OR email=? OR phone=? LIMIT 1', [$identifier, $identifier, $identifier]);
+    return one('SELECT id, username, password, role, status FROM users WHERE username=? OR email=? OR phone=? LIMIT 1', [$identifier, $identifier, $identifier]);
 }
 
 /**

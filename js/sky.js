@@ -99,26 +99,26 @@
             });
         }
 
-        /* 极光光带：normal 5 条 / low 2 条，铺满页宽 130%，各参数略异（k1≈0.008/w1≈0.6/k2≈0.02/w2≈1.4，A1≈60/A2≈25） */
+        /* 极光帘幕：整幅宽度 -15%~115% 只画「一条」光带。
+         * 早期按 2/5 段横向拼接，段与段交界处会叠出一道加粗亮线、底缘波浪也会错位成两段，
+         * 故改为单条连续光带：底缘是一条连续正弦波，颜色仍按屏幕横向位置 u=x/W 插值（左绿→中蓝→右紫→右缘回绿）。 */
         bands = [];
-        var bandW = W * 1.3 / BAND_N;
-        for (i = 0; i < BAND_N; i++) {
-            var b = {
-                x0: -W * 0.15 + i * bandW,
-                w: bandW,
-                cols: 80,
-                base: H * (0.42 + 0.05 * Math.sin(i * 2.1)),
-                k1: 0.008 * rand(0.9, 1.1), w1: 0.6 * rand(0.85, 1.15),
-                k2: 0.02 * rand(0.9, 1.1), w2: 1.4 * rand(0.85, 1.15),
-                A1: 60 * rand(0.9, 1.1) * AMP, A2: 25 * rand(0.9, 1.1) * AMP,
-                tOff: i * 1.7,
-                colorCache: []
-            };
-            var ci;
-            for (ci = 0; ci <= b.cols; ci++) b.colorCache.push(auroraColor((b.x0 + ci * b.w / b.cols) / W));
-            b.edgeColor = b.colorCache[Math.floor(b.cols / 2)];
-            bands.push(b);
-        }
+        var auroraW = W * 1.3;
+        var b = {
+            x0: -W * 0.15,
+            w: auroraW,
+            cols: Math.max(120, Math.min(240, Math.round(auroraW / 6))),
+            base: H * 0.43,
+            k1: 0.008, w1: 0.6,
+            k2: 0.02, w2: 1.4,
+            A1: 60 * AMP, A2: 25 * AMP,
+            tOff: 0,
+            colorCache: []
+        };
+        var ci;
+        for (ci = 0; ci <= b.cols; ci++) b.colorCache.push(auroraColor((b.x0 + ci * b.w / b.cols) / W));
+        b.edgeColor = b.colorCache[Math.floor(b.cols / 2)];
+        bands.push(b);
 
 
         /* 银河雾贴图（离屏，-25deg 淡雾长带） */

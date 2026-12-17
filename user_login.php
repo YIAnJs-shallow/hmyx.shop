@@ -45,6 +45,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 if (($user['role'] ?? '') === 'admin') {
                     // 管理员账号只能通过后台独立登录入口
                     $message = '该账号请通过管理员后台登录入口登录。';
+                } elseif (($user['status'] ?? 'active') === 'disabled') {
+                    // 被平台禁用的账号：验证码正确也不放行
+                    $message = '账号已被平台禁用，请联系平台客服。';
                 } else {
                     session_regenerate_id(true);
                     $_SESSION = (isset($_SESSION['admin']) ? ['admin' => $_SESSION['admin']] : [])
@@ -74,6 +77,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     rate_limit_clear($bucket_id); // 成功清账号级失败账
                     header('Location: '.($next !== '' ? $next : 'user_center.php'), true, 303);
                     exit();
+                } elseif ($user && ($user['status'] ?? 'active') === 'disabled' && verify_account_password($password, $user['password'])) {
+                    // 密码正确但账号被禁用：单独提示（不泄露未命中账号的状态）
+                    rate_limit_hit($bucket_ip, RATE_LOGIN_IP_MAX, RATE_LOGIN_IP_WINDOW);
+                    $message = '账号已被平台禁用，请联系平台客服。';
                 } else {
                     rate_limit_hit($bucket_id, RATE_LOGIN_ID_MAX, RATE_LOGIN_ID_WINDOW);
                     rate_limit_hit($bucket_ip, RATE_LOGIN_IP_MAX, RATE_LOGIN_IP_WINDOW);
@@ -234,6 +241,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
     </script>
 
-    <script src="js/sky.js?v=9"></script>
+    <script src="js/sky.js?v=10"></script>
 </body>
 </html>
