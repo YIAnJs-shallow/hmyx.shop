@@ -883,3 +883,29 @@ body.sky-bg :is(.btn, .btn-history):hover {
 }
 body.sky-bg :is(.btn-pass):hover { box-shadow: 0 12px 26px -14px rgba(34, 197, 94, 0.9); }
 body.sky-bg :is(.btn-reject):hover { box-shadow: 0 12px 26px -14px rgba(239, 68, 68, 0.9); }
+
+/* 32. 尊重系统「减少动画」偏好：不隐藏扫光，只放慢节奏（1.8s 扫一次 + 上浮过渡放缓） */
+@media (prefers-reduced-motion: reduce) {
+    :is(.btn-primary, .btn-success, .btn-warning, .btn-add, .btn-edit, .btn-buy-link,
+        .btn-login, .btn-login-top, .btn-hero-primary, .search-btn,
+        .btn-save, .btn-locate, .err-btn--primary, .nav-cta, .promo-cta,
+        .btn, .btn-pass, .btn-reject, .btn-history,
+        .actions button:not(:disabled), .pay-bar button:not(:disabled)) {
+        transition-duration: 480ms;
+    }
+    :is(.btn-primary, .btn-success, .btn-warning, .btn-add, .btn-edit, .btn-buy-link,
+        .btn-login, .btn-login-top, .btn-hero-primary, .search-btn,
+        .btn-save, .btn-locate, .err-btn--primary, .nav-cta, .promo-cta,
+        .btn, .btn-pass, .btn-reject, .btn-history,
+        .actions button:not(:disabled), .pay-bar button:not(:disabled)):hover::after {
+        animation-duration: 1.8s;
+        animation-timing-function: cubic-bezier(.4, 0, .2, 1);
+    }
+    :is(.btn-primary, .btn-success, .btn-warning, .btn-add, .btn-edit, .btn-buy-link,
+        .btn-login, .btn-login-top, .btn-hero-primary, .search-btn,
+        .btn-save, .btn-locate, .err-btn--primary, .nav-cta, .promo-cta,
+        .btn, .btn-pass, .btn-reject, .btn-history,
+        .actions button:not(:disabled), .pay-bar button:not(:disabled)):hover {
+        transform: translateY(-1px);
+    }
+}

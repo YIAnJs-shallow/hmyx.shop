@@ -483,3 +483,13 @@ body.auth-page {
 .welcome-page .landing-section-alt { background: transparent; border-block: 1px solid rgba(255, 255, 255, 0.08); }
 /* perk 条款小字在深底提亮 */
 .welcome-page .perk-terms, .welcome-page .perk-terms p { color: #94a3b8; }
+
+/* 减少动画偏好：扫光保留但放慢到 1.8s，上浮过渡放缓 */
+@media (prefers-reduced-motion: reduce) {
+    .btn-submit, .btn-code { transition-duration: 480ms; }
+    .btn-submit:hover::after, .btn-code:hover:not(:disabled)::after {
+        animation-duration: 1.8s;
+        animation-timing-function: cubic-bezier(.4, 0, .2, 1);
+    }
+    .btn-submit:hover, .btn-code:hover:not(:disabled) { transform: translateY(-1px); }
+}

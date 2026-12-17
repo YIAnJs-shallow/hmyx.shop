@@ -18,7 +18,7 @@ if (PHP_SAPI !== 'cli' && !headers_sent()) {
     <title>帮助中心 - 惠蒙优选</title>
     <link rel="stylesheet" href="css/style.css?v=10">
     <!-- 深空星空皮肤（2026-12-17 与登录页统一背景） -->
-    <link rel="stylesheet" href="css/sky-theme.css?v=22">
+    <link rel="stylesheet" href="css/sky-theme.css?v=23">
 </head>
 <body class="sky-bg">
 <canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>
