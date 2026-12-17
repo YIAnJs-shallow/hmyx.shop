@@ -274,10 +274,17 @@ body.auth-page {
     border-radius: 10px;
     font-size: 13px;
     cursor: pointer;
-    transition: background 200ms ease, color 200ms ease;
+    transition: background 200ms ease, color 200ms ease, border-color 200ms ease, box-shadow 300ms ease, transform 200ms ease;
 }
 
-.btn-code:hover:not(:disabled) { background: rgba(59, 130, 246, 0.25); color: #fff; }
+.btn-code:hover:not(:disabled) {
+    background: rgba(59, 130, 246, 0.25);
+    color: #fff;
+    border-color: rgba(147, 197, 253, 0.7);
+    box-shadow: 0 10px 24px -12px rgba(96, 165, 250, 0.9);
+    transform: translateY(-2px);
+}
+.btn-code:active:not(:disabled) { transform: translateY(0); }
 .btn-code:disabled { color: #64748b; border-color: rgba(255, 255, 255, 0.1); cursor: not-allowed; }
 
 /* 图形验证码行 */
@@ -375,10 +382,10 @@ body.auth-page {
     padding: 0;
 }
 
-.links a:hover, .links button:hover { text-decoration: underline; }
+.links a:hover, .links button:hover { text-decoration: none; color: #bfdbfe; }
 
-/* 卡片内散落链接（如“忘记密码”）深色适配 */
-.auth-card p a { color: #93c5fd; }
+/* 卡片内散落链接（如“忘记密码”）深色适配：去掉浏览器默认下划线 */
+.auth-card a, .auth-card a:hover, .auth-card p a { color: #93c5fd; text-decoration: none; }
 
 /* 提示/消息（深色适配） */
 .tip, .pwd-tip { font-size: 12px; color: #94a3b8; margin-top: 4px; }

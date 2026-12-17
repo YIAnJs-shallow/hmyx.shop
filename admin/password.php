@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>修改密码 - 惠蒙优选管理后台</title>
     <link rel="stylesheet" href="../css/style.css">
-    <link rel="stylesheet" href="../css/sky-theme.css?v=19">
+    <link rel="stylesheet" href="../css/sky-theme.css?v=21">
     <style>
         body { display: flex; align-items: center; justify-content: center; min-height: 100vh;
                background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #312e81 100%); }

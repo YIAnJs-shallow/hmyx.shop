@@ -819,3 +819,78 @@ body.sky-bg :is(.btn-primary, .btn-success, .btn-add, .btn-edit,
 @media (prefers-reduced-motion: reduce) {
     :is(.nav-cta, .promo-cta, .actions button:not(:disabled), .pay-bar button:not(:disabled))::after { display: none; }
 }
+
+/* 30. 链接去下划线：shop.css 的全局 a:hover 下划线会污染所有按钮式链接 */
+a,
+a:hover,
+a:focus,
+a:focus-visible,
+a:active {
+    text-decoration: none !important;
+}
+
+/* 30b. 按钮 hover 统一：整体轻微上浮 + 同色系外发光（配合 §29 的 45° 扫光） */
+:is(.btn-primary, .btn-success, .btn-add, .btn-edit, .btn-login, .btn-login-top,
+    .btn-hero-primary, .search-btn, .btn-save, .btn-buy-link, .btn-locate,
+    .btn-warning, .err-btn--primary, .nav-cta, .promo-cta,
+    .actions button:not(:disabled), .pay-bar button:not(:disabled)) {
+    transition: transform 200ms ease, box-shadow 320ms ease, background-position 320ms ease, filter 200ms ease;
+}
+:is(.btn-primary, .btn-success, .btn-add, .btn-edit, .btn-login, .btn-login-top,
+    .btn-hero-primary, .search-btn, .btn-save, .btn-buy-link, .btn-locate,
+    .btn-warning, .err-btn--primary, .nav-cta, .promo-cta,
+    .actions button:not(:disabled), .pay-bar button:not(:disabled)):hover {
+    transform: translateY(-2px);
+}
+/* 同色系发光：蓝紫 / 绿 / 橙 / 红 */
+body.sky-bg :is(.btn-primary, .btn-add, .btn-edit, .btn-login, .btn-login-top,
+    .btn-hero-primary, .search-btn, .btn-save, .btn-buy-link, .nav-cta,
+    .actions button:not(:disabled)):hover {
+    box-shadow: 0 14px 30px -14px rgba(124, 58, 237, 0.95), 0 0 18px -6px rgba(96, 165, 250, 0.55);
+}
+body.sky-bg :is(.btn-success):hover {
+    box-shadow: 0 14px 30px -14px rgba(34, 197, 94, 0.9), 0 0 18px -6px rgba(74, 222, 128, 0.5);
+}
+body.sky-bg :is(.btn-warning, .promo-cta, .btn-locate):hover {
+    box-shadow: 0 14px 30px -14px rgba(245, 158, 11, 0.95), 0 0 18px -6px rgba(251, 191, 36, 0.5);
+}
+body.sky-bg :is(.pay-bar button:not(:disabled)):hover {
+    box-shadow: 0 14px 30px -14px rgba(239, 68, 68, 0.9), 0 0 18px -6px rgba(248, 113, 113, 0.45);
+}
+body.sky-bg :is(.err-btn--primary):hover {
+    box-shadow: 0 14px 30px -14px rgba(99, 102, 241, 0.95);
+}
+
+
+
+/* 31. 通用 .btn（后台与表格内的按钮）同样纳入扫光 + 上浮 + 同色发光 */
+:is(.btn, .btn-pass, .btn-reject, .btn-history) {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    transition: transform 200ms ease, box-shadow 320ms ease, background-position 320ms ease;
+}
+:is(.btn, .btn-pass, .btn-reject, .btn-history)::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 45%;
+    height: 100%;
+    background: linear-gradient(45deg, transparent 12%, rgba(255, 255, 255, 0.62) 50%, transparent 88%);
+    transform: translateX(-120%);
+    pointer-events: none;
+    z-index: 1;
+}
+:is(.btn, .btn-pass, .btn-reject, .btn-history):hover::after {
+    animation: btnShineSweep 650ms cubic-bezier(.25, .6, .3, 1);
+}
+:is(.btn, .btn-pass, .btn-reject, .btn-history):hover { transform: translateY(-2px); }
+body.sky-bg :is(.btn, .btn-history):hover {
+    box-shadow: 0 12px 26px -14px rgba(124, 58, 237, 0.9), 0 0 14px -6px rgba(96, 165, 250, 0.45);
+}
+body.sky-bg :is(.btn-pass):hover { box-shadow: 0 12px 26px -14px rgba(34, 197, 94, 0.9); }
+body.sky-bg :is(.btn-reject):hover { box-shadow: 0 12px 26px -14px rgba(239, 68, 68, 0.9); }
+@media (prefers-reduced-motion: reduce) {
+    :is(.btn, .btn-pass, .btn-reject, .btn-history)::after { display: none; }
+}

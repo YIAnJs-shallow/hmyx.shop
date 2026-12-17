@@ -31,7 +31,7 @@ $admin_menu = [
     <title><?php echo isset($page_title) ? h($page_title) : '后台管理'; ?> - 惠蒙优选</title>
     <link rel="stylesheet" href="../css/style.css">
     <link rel="stylesheet" href="../css/shop.css">
-    <link rel="stylesheet" href="../css/sky-theme.css?v=19">
+    <link rel="stylesheet" href="../css/sky-theme.css?v=21">
 <style>
         .admin-nav { background: #0f172a; padding: 14px 3%; color: #fff; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 100; }
         .admin-nav a { color: #94a3b8; text-decoration: none; margin-left: 18px; font-weight: 500; transition: color 0.2s; }

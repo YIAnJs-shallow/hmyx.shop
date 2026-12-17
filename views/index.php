@@ -40,7 +40,7 @@
     <link rel="stylesheet" href="css/style.css?v=10">
     <link rel="stylesheet" href="css/user_menu.css?v=2">
     <!-- 深空星空皮肤：全屏极光画布（2026-12-17 与登录页统一） -->
-    <link rel="stylesheet" href="css/sky-theme.css?v=19">
+    <link rel="stylesheet" href="css/sky-theme.css?v=21">
 </head>
 <body class="page-home sky-bg">
 <canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>
