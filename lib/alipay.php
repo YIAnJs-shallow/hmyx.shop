@@ -211,6 +211,43 @@ function alipay_query_trade($orderNo) {
     return ['trade_status'=>is_string($tradeStatus) ? $tradeStatus : '', 'total_amount'=>$response['total_amount'] ?? null];
 }
 
+// 主动查单补单：不依赖 notify/return 回调，凭订单号向网关反查，确认已付款才走 change_order('pay')
+// 返回 ['status'=>paid|pending|mismatch|query_failed|not_pending|blocked|disabled, 'message'=>面向用户的说明]
+// 用于：支付页「我已付款」按钮、cron 对账兜底（回调丢失/本地 localhost 收不到回调时救单）
+function alipay_confirm_payment(array $order) {
+    if (!defined('ALIPAY_SANDBOX_APP_ID') || ALIPAY_SANDBOX_APP_ID === '') {
+        return ['status' => 'disabled', 'message' => '支付宝沙箱未配置'];
+    }
+    $orderNo = (string)($order['order_no'] ?? '');
+    if ($orderNo === '' || empty($order['id'])) {
+        return ['status' => 'query_failed', 'message' => '订单信息不完整'];
+    }
+    if ((string)($order['status'] ?? '') !== 'pending') {
+        return ['status' => 'not_pending', 'message' => '订单当前状态：' . status_name((string)$order['status'])];
+    }
+    $trade = alipay_query_trade($orderNo);
+    if (!is_array($trade)) {
+        log_warn('pay_sync_query_failed', ['order_no' => $orderNo, 'user_id' => $order['user_id'] ?? null]);
+        return ['status' => 'query_failed', 'message' => '暂未查到支付结果，请稍后重试或联系管理员'];
+    }
+    $tradeStatus = (string)($trade['trade_status'] ?? '');
+    if ($tradeStatus !== 'TRADE_SUCCESS' && $tradeStatus !== 'TRADE_FINISHED') {
+        return ['status' => 'pending', 'message' => '支付未完成（当前状态：' . $tradeStatus . '）'];
+    }
+    if (!order_payment_amount_matches($order, $trade['total_amount'] ?? null)) {
+        log_error('pay_sync_amount_mismatch', ['order_no' => $orderNo, 'user_id' => $order['user_id'] ?? null, 'queried' => $trade['total_amount'] ?? null, 'payable_cents' => order_payable_cents($order)]);
+        return ['status' => 'mismatch', 'message' => '支付金额与订单应付不一致，请暂停重复付款并联系管理员核查'];
+    }
+    try {
+        change_order((int)$order['id'], (int)$order['user_id'], 'pay', ['payment_method' => 'alipay_sandbox']);
+    } catch (DomainException $e) {
+        log_error('pay_sync_rejected', ['order_no' => $orderNo, 'user_id' => $order['user_id'] ?? null, 'reason' => $e->getMessage()]);
+        return ['status' => 'blocked', 'message' => '支付已确认但单据无法置为已支付：' . $e->getMessage()];
+    }
+    log_info('pay_sync_success', ['order_no' => $orderNo, 'user_id' => $order['user_id'] ?? null]);
+    return ['status' => 'paid', 'message' => '支付成功，订单已进入待发货状态'];
+}
+
 // 构造 alipay.trade.refund 请求参数（签名路径与 alipay_query_trade 一致）：供退款函数与测试断言共用
 function alipay_refund_params($outTradeNo, $refundAmountCents, $outRequestNo) {
     $params = [

@@ -904,6 +904,38 @@ $returnMatchHtml = render_alipay_page(__DIR__.'/../pay_return.php',['user_id'=>$
 check(strpos($returnMatchHtml,'支付成功')!==false && one('SELECT status FROM orders WHERE id=?',[$returnMatchOrder])['status']==='paid','pay_return with trusted matching trade completes payment');
 putenv('ALIPAY_QUERY_RESPONSE_OVERRIDE');
 putenv('ALIPAY_VERIFY_KEY_OVERRIDE');
+// 4f) 主动查单补单：回调丢失时凭订单号反查；金额不符/未完成不改单，一致才置 paid，已 paid 单跳过
+putenv('ALIPAY_VERIFY_KEY_OVERRIDE=' . $verifyKeyB64);
+$syncOrder = (int)create_orders($buyer,$p1,1,$address,'alipay-sync-test')[0];
+$syncRow = one('SELECT * FROM orders WHERE id=?',[$syncOrder]);
+$syncPayable = money((int)cents($syncRow['total_amount']) - (int)cents($syncRow['discount_amount']) - (int)$syncRow['points_discount_cents'] - (int)$syncRow['member_discount_cents']);
+putenv('ALIPAY_QUERY_RESPONSE_OVERRIDE='.alipay_test_api_response(['code'=>'10000','msg'=>'Success','out_trade_no'=>$syncRow['order_no'],'trade_status'=>'TRADE_SUCCESS','total_amount'=>'0.01']));
+$syncMismatch = alipay_confirm_payment($syncRow);
+check($syncMismatch['status']==='mismatch' && one('SELECT status FROM orders WHERE id=?',[$syncOrder])['status']==='pending','active query sync rejects amount mismatch and keeps order pending');
+putenv('ALIPAY_QUERY_RESPONSE_OVERRIDE='.alipay_test_api_response(['code'=>'10000','msg'=>'Success','out_trade_no'=>$syncRow['order_no'],'trade_status'=>'WAIT_BUYER_PAY']));
+$syncWaiting = alipay_confirm_payment($syncRow);
+check($syncWaiting['status']==='pending' && one('SELECT status FROM orders WHERE id=?',[$syncOrder])['status']==='pending','active query sync keeps order pending while trade unfinished');
+putenv('ALIPAY_QUERY_RESPONSE_OVERRIDE='.alipay_test_api_response(['code'=>'10000','msg'=>'Success','out_trade_no'=>$syncRow['order_no'],'trade_status'=>'TRADE_SUCCESS','total_amount'=>$syncPayable]));
+$syncPaid = alipay_confirm_payment($syncRow);
+check($syncPaid['status']==='paid' && one('SELECT status,payment_method FROM orders WHERE id=?',[$syncOrder])['status']==='paid','active query sync marks order paid when trade succeeded with matching amount');
+check(one('SELECT payment_method FROM orders WHERE id=?',[$syncOrder])['payment_method']==='alipay_sandbox','active query sync records alipay sandbox channel');
+$syncAgain = alipay_confirm_payment(one('SELECT * FROM orders WHERE id=?',[$syncOrder]));
+check($syncAgain['status']==='not_pending','active query sync skips orders no longer pending');
+putenv('ALIPAY_QUERY_RESPONSE_OVERRIDE');
+// 4g) 支付页「我已付款」按钮：POST 后凭主动查单把订单补成已支付（端到端，走真实页面入口）
+$syncPostOrder = (int)create_orders($buyer,$p1,1,$address,'alipay-sync-post')[0];
+$syncPostRow = one('SELECT * FROM orders WHERE id=?',[$syncPostOrder]);
+$syncPostPayable = money((int)cents($syncPostRow['total_amount']) - (int)cents($syncPostRow['discount_amount']) - (int)$syncPostRow['points_discount_cents'] - (int)$syncPostRow['member_discount_cents']);
+$syncScript = tempnam(sys_get_temp_dir(),'qa_').'.php';
+file_put_contents($syncScript, '<?php $_SERVER["REQUEST_METHOD"]="POST";$_GET=["order_id"=>'.$syncPostOrder.'];$_POST=["action"=>"alipay_sync","csrf_token"=>"qa-csrf"];$_SESSION=["user_id"=>'.$buyer.',"role"=>"user","csrf_token"=>"qa-csrf"];require '.var_export(realpath(__DIR__.'/../pay.php'),true).';');
+putenv('ALIPAY_QUERY_RESPONSE_OVERRIDE='.alipay_test_api_response(['code'=>'10000','msg'=>'Success','out_trade_no'=>$syncPostRow['order_no'],'trade_status'=>'TRADE_SUCCESS','total_amount'=>$syncPostPayable]));
+putenv('DB_NAME='.$testDb);
+shell_exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg($syncScript).' 2>NUL');
+putenv('DB_NAME');
+putenv('ALIPAY_QUERY_RESPONSE_OVERRIDE');
+unlink($syncScript);
+check(one('SELECT status FROM orders WHERE id=?',[$syncPostOrder])['status']==='paid','pay page manual sync button marks order paid through active query');
+putenv('ALIPAY_VERIFY_KEY_OVERRIDE');
 // 5) 支付成功分支复用：alipay_sandbox 渠道在演示支付关闭时仍可走通，且幂等防重
 putenv('SHOP_DEMO_PAYMENT=0');
 change_order($alipayOrder,$buyer,'pay',['payment_method'=>'alipay_sandbox']);

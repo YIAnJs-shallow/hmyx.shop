@@ -41,6 +41,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST' && ($_POST['action'] ?? '')==='a
     echo '</form><script>document.getElementById("alipay-form").submit();</script></section>';
     page_end(); exit;
 }
+// 主动查单补单：浏览器被拦在收银台或回跳域名打不开时，凭订单号反查网关确认付款，不依赖 notify/return
+if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST' && ($_POST['action'] ?? '')==='alipay_sync') {
+    $sync = alipay_confirm_payment($order);
+    if ($sync['status'] === 'paid') redirect_to('my_orders.php', $sync['message']);
+    redirect_to('pay.php?order_id='.$id, $sync['message']);
+}
 page_start('订单支付');
 $payableCents = order_payable_cents($order);
 $presaleStage = ($order['pay_stage'] ?? 'full') === 'deposit';
@@ -55,7 +61,7 @@ $presaleEnd = $presaleStage ? one('SELECT presale_end_at FROM products p JOIN or
 <?php if (!$presaleStage): ?><p id="reserve-line" data-remain="<?=(int)(strtotime($order['created_at'])+10800-time())?>">库存已为你保留 <span id="reserve-countdown">HH:MM:SS</span></p><?php endif; ?>
 <p class="notice">当前未接入微信或支付宝真实支付。演示支付仅用于流程测试，不会扣款。</p>
 <?php if (getenv('SHOP_DEMO_PAYMENT')==='1'): ?><?=action_button($id,'pay','确认演示支付（不扣款）')?><?php else: ?><p>演示支付未开启，请联系网站管理员。</p><?php endif; ?>
-<?php if (defined('ALIPAY_SANDBOX_APP_ID') && ALIPAY_SANDBOX_APP_ID!==''): ?><form class="inline" method="post" action="pay.php?order_id=<?=$id?>"><?=csrf_field()?><input type="hidden" name="action" value="alipay"><button>支付宝沙箱支付</button></form><?php endif; ?>
+<?php if (defined('ALIPAY_SANDBOX_APP_ID') && ALIPAY_SANDBOX_APP_ID!==''): ?><form class="inline" method="post" action="pay.php?order_id=<?=$id?>"><?=csrf_field()?><input type="hidden" name="action" value="alipay"><button>支付宝沙箱支付</button></form><form class="inline" method="post" action="pay.php?order_id=<?=$id?>"><?=csrf_field()?><input type="hidden" name="action" value="alipay_sync"><button>我已付款，核对支付状态</button></form><p class="notice">已在收银台付款但页面打不开回跳地址时，点「核对支付状态」：系统会直接向支付宝反查这笔订单，确认到账才置为已支付。</p><?php endif; ?>
 <?=action_button($id,'cancel','取消订单')?>
 <?php endif; ?> <a href="my_orders.php">返回订单中心</a></section>
 <?php if ($order['status']==='pending' && !$presaleStage): ?>
