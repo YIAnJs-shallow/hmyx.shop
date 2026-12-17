@@ -12,7 +12,7 @@ function can_manage_order($order, $userId) {
 function notify_shop_order_paid(array $order) {
     notify_shop_owner((int)($order['shop_id'] ?? 0), 'order', '新订单待发货',
         '买家已付款 '.money((int)round(((float)$order['total_amount']) * 100)).' 元，订单 '.$order['order_no'].'，请尽快发货。',
-        'admin_orders.php');
+        'admin_orders.php?order_id='.(int)($order['id'] ?? 0));
 }
 
 
@@ -346,7 +346,7 @@ function change_order($id, $actor, $action, $data = []) {
         $order = one('SELECT * FROM orders WHERE id=? FOR UPDATE', [$id]);
         if (!$order) throw new DomainException('订单不存在');
         $owner = (int)$order['user_id'] === $actor;
-         $adminPermissions = ['ship'=>'order.ship','refund_approve'=>'order.refund','refund_reject'=>'order.refund','after_sale_approve'=>'order.refund','after_sale_reject'=>'order.refund','after_sale_receive'=>'order.refund'];
+         $adminPermissions = ['ship'=>'order.ship','refund_approve'=>'order.refund','refund_offline'=>'order.refund','refund_reject'=>'order.refund','after_sale_approve'=>'order.refund','after_sale_reject'=>'order.refund','after_sale_receive'=>'order.refund'];
         $backend = $actor === 0 && defined('ADMIN_ORDER_CONTEXT') && ADMIN_ORDER_CONTEXT && function_exists('is_admin_logged_in') && is_admin_logged_in() && empty($_SESSION['admin']['must_change_password']) && isset($adminPermissions[$action]) && admin_has_permission($adminPermissions[$action]);
         $manager = $backend || can_manage_order($order, $actor);
         if ($action === 'cancel' && $owner && $order['status'] === 'pending') {
@@ -421,7 +421,7 @@ function change_order($id, $actor, $action, $data = []) {
             if (mb_strlen($reason)<2 || mb_strlen($reason)>500) throw new DomainException('退款原因需为 2 至 500 个字符');
             query("INSERT INTO refund_requests(order_id,user_id,reason,status) VALUES(?,?,?,'pending')",[$id,$actor,$reason]);
             notify_shop_owner((int)($order['shop_id'] ?? 0), 'refund', '买家申请退款',
-                '订单 '.$order['order_no'].' 买家申请退款：'.mb_substr($reason, 0, 120).'，请到订单管理处理。', 'admin_orders.php');
+                '订单 '.$order['order_no'].' 买家申请退款：'.mb_substr($reason, 0, 120).'，请到订单管理处理。', 'admin_orders.php?order_id='.(int)$order['id']);
         } elseif ($action === 'refund_offline' && $manager && $order['status'] === 'paid') {
             // 线下退款登记：非 demo 支付（沙箱/真实网关）无法自助退款，商户在支付渠道侧人工退款后在此登记留痕
             if ($order['payment_method'] === 'demo') throw new DomainException('演示支付订单请直接点「批准演示退款」');
@@ -434,12 +434,13 @@ function change_order($id, $actor, $action, $data = []) {
             release_stock($order);
             if ((int)$order['points_paid'] > 0) grant_points((int)$order['user_id'], 'pay', (int)$order['points_paid'], (int)$id, '线下退款返还积分抵扣');
             query("UPDATE orders SET status='cancelled' WHERE id=?",[$id]);
-            query("UPDATE refund_requests SET status='approved',processed_at=NOW() WHERE id=?",[(int)$request['id']]);
+            query("UPDATE refund_requests SET status='approved',processed_at=NOW(),refund_channel=?,refund_ref=? WHERE id=?",[$channel,$refNo,(int)$request['id']]);
             notify((int)$order['user_id'], 'refund', '退款已办理',
                 '订单 '.$order['order_no'].' 已在'.$channel.'办理退款，流水号 '.$refNo.'，请留意到账。', 'my_orders.php');
             // 退款凭证留痕直接写订单留言表：不走 send_order_message，避免给买家重复推一条「商家回复」通知
             query('INSERT INTO order_messages(order_id,sender_role,sender_id,content) VALUES(?,?,?,?)',
-                [(int)$id, 'merchant', (int)$actor, mb_substr('线下退款已办理：'.$channel.' · 流水号 '.$refNo, 0, 500)]);        } elseif (in_array($action,['refund_approve','refund_reject'],true) && $manager && $order['status']==='paid') {
+                [(int)$id, 'merchant', (int)$actor, mb_substr('线下退款已办理：'.$channel.' · 流水号 '.$refNo, 0, 500)]);
+        } elseif (in_array($action,['refund_approve','refund_reject'],true) && $manager && $order['status']==='paid') {
             $request = one("SELECT * FROM refund_requests WHERE order_id=? AND status='pending' FOR UPDATE",[$id]);
             if (!$request) throw new DomainException('没有待处理的退款申请');
             if ($action==='refund_approve') {
@@ -458,7 +459,7 @@ function change_order($id, $actor, $action, $data = []) {
             if (mb_strlen($reason) < 2 || mb_strlen($reason) > 500) throw new DomainException('退货原因需为 2 至 500 个字符');
             query("INSERT INTO after_sale_requests(order_id,user_id,reason,status) VALUES(?,?,?,'pending')", [$id,$actor,$reason]);
             notify_shop_owner((int)($order['shop_id'] ?? 0), 'refund', '买家申请退货退款',
-                '订单 '.$order['order_no'].' 买家申请退货退款：'.mb_substr($reason, 0, 120).'，请到订单管理处理。', 'admin_orders.php');
+                '订单 '.$order['order_no'].' 买家申请退货退款：'.mb_substr($reason, 0, 120).'，请到订单管理处理。', 'admin_orders.php?order_id='.(int)$order['id']);
         } elseif ($action === 'after_sale_ship' && $owner && in_array($order['status'], ['shipped','completed'], true)) {
             // 买家在商家同意退货后填写退货物流（校验规则与发货分支一致）
             $request = one("SELECT * FROM after_sale_requests WHERE order_id=? AND status='approved' FOR UPDATE", [$id]);

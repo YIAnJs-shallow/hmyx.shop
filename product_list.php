@@ -222,6 +222,10 @@ foreach ($products as $p) {
         </a >
         <span class="text-muted small"><?= htmlspecialchars($shop['shop_name']) ?> · 商品管理</span>
     </div>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a href="shop_dashboard.php" class="btn btn-outline-info btn-sm"><i class="bi bi-bar-chart-line"></i> 经营看板</a>
+        <a href="shop_coupons.php" class="btn btn-outline-warning btn-sm"><i class="bi bi-ticket-perforated"></i> 店铺优惠券</a>
+    </div>
 
     <!-- 发货地设置：演示物流轨迹的起点（买家在物流页看到"从哪里发货"） -->
     <?php

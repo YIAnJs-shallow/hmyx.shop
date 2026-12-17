@@ -39,7 +39,9 @@ if ($presaleFlag && ($depositTotalCents <= 0 || (int)($lines[0]['deposit_cents']
 $memberPercent=level_discount_percent($userId);
 $memberDiscountCents=$memberPercent<100 && !$presaleFlag?(int)round($grandTotal*(100-$memberPercent)/100):0;
 $couponBaseTotal=$grandTotal-$memberDiscountCents;
-$availableCoupons=($lines && !$groupBuyId && !$presaleFlag)?coupons_for_user($userId,$couponBaseTotal,array_map(function ($l) { return (int)$l['id']; }, $lines)):[];
+// 商户券只在「本单商品全部来自同一店铺」时可选：多店购物车只保留平台券（结算口径由此保持单店无歧义）
+$lineShopIds=array_values(array_unique(array_map(function ($l) { return (int)($l['shop_id'] ?? 0); }, $lines)));
+$availableCoupons=($lines && !$groupBuyId && !$presaleFlag)?coupons_for_user($userId,$couponBaseTotal,array_map(function ($l) { return (int)$l['id']; }, $lines),$lineShopIds):[];
 $selectedCouponId=0;
 if ($_SERVER['REQUEST_METHOD']==='POST') {
     foreach ($availableCoupons as $c) if ((int)$c['id']===(int)($_POST['user_coupon_id'] ?? 0)) $selectedCouponId=(int)$c['id'];

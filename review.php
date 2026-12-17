@@ -20,7 +20,7 @@ if($_SERVER['REQUEST_METHOD']==='POST') {
         // 新评价通知店主（追评不重复打扰）
         $pRow = one('SELECT shop_id, title FROM products WHERE id=?', [(int)$item['product_id']]);
         if ($pRow) notify_shop_owner((int)$pRow['shop_id'], 'message', '收到新评价',
-            '商品《'.mb_substr((string)$pRow['title'], 0, 60).'》收到 '.$rating.' 星评价，可在订单管理里查看并回复。', 'admin_orders.php');
+            '商品《'.mb_substr((string)$pRow['title'], 0, 60).'》收到 '.$rating.' 星评价，可在订单管理里查看并回复。', 'admin_orders.php?order_id='.(int)$item['order_id']);
         redirect_to('detail.php?id='.(int)$item['product_id'],'评价已发布');
     } catch(DomainException $e) { $error=$e->getMessage(); }
 }

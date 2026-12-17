@@ -1,5 +1,5 @@
 <?php
-// 商户经营数据看板（仅商户可访问；口径固定近 30 日，不提供筛选）
+// 商户经营数据看板（仅商户可访问；统计区间可选 7 / 30 / 90 日，默认 30 日）
 require_once __DIR__.'/lib/shop.php';
 $userId=uid();
 if (($_SESSION['role'] ?? '')!=='merchant') { http_response_code(403); exit('仅商家可访问经营看板。'); }
@@ -15,19 +15,24 @@ $notRefunded="NOT EXISTS(SELECT 1 FROM refund_requests rr WHERE rr.order_id=o.id
 $isRefunded="(EXISTS(SELECT 1 FROM refund_requests rr2 WHERE rr2.order_id=o.id AND rr2.status='approved')
     OR EXISTS(SELECT 1 FROM after_sale_requests aa2 WHERE aa2.order_id=o.id AND aa2.status='refunded'))";
 
-// 近 30 日按日汇总：订单数与销售额（total_amount - discount_amount，分；已扣退款单）
+// 统计区间：?days=7|30|90，默认 30；非法值静默回落到 30，避免拼接进 SQL
+$rangeDays=(int)($_GET['days'] ?? 30);
+if(!in_array($rangeDays,[7,30,90],true)) $rangeDays=30;
+$sinceSql='CURDATE()-INTERVAL '.($rangeDays-1).' DAY';
+
+// 区间内按日汇总：订单数与销售额（total_amount - discount_amount，分；已扣退款单）
 $days=[]; // d => ['count'=>, 'amount_cents'=>]
-for($i=29;$i>=0;$i--) $days[date('Y-m-d',strtotime("-$i day"))]=['count'=>0,'amount_cents'=>0];
+for($i=$rangeDays-1;$i>=0;$i--) $days[date('Y-m-d',strtotime("-$i day"))]=['count'=>0,'amount_cents'=>0];
 $daily=rows("SELECT DATE(COALESCE(o.paid_at,o.created_at)) AS d,COUNT(*) AS n,ROUND(SUM(o.total_amount-o.discount_amount)*100) AS amount_cents
-    FROM orders o WHERE o.shop_id=? AND $validStatuses AND $notRefunded AND COALESCE(o.paid_at,o.created_at) >= CURDATE()-INTERVAL 29 DAY GROUP BY d",[$shopId]);
+    FROM orders o WHERE o.shop_id=? AND $validStatuses AND $notRefunded AND COALESCE(o.paid_at,o.created_at) >= $sinceSql GROUP BY d",[$shopId]);
 foreach($daily as $row){ $d=(string)$row['d']; if(isset($days[$d])) $days[$d]=['count'=>(int)$row['n'],'amount_cents'=>(int)$row['amount_cents']]; }
 $totalOrders30=array_sum(array_column($days,'count'));
 $totalSales30=array_sum(array_column($days,'amount_cents'));
 $maxDaily=max(1,max(array_column($days,'amount_cents')));
 
-// 近 30 日已退款金额（整单退款口径，与上面扣除的金额严格对称）
+// 区间内已退款金额（整单退款口径，与上面扣除的金额严格对称）
 $refundAmount30=(int)(one("SELECT ROUND(SUM(o.total_amount-o.discount_amount)*100) AS c FROM orders o
-    WHERE o.shop_id=? AND $isRefunded AND COALESCE(o.paid_at,o.created_at) >= CURDATE()-INTERVAL 29 DAY",[$shopId])['c'] ?? 0);
+    WHERE o.shop_id=? AND $isRefunded AND COALESCE(o.paid_at,o.created_at) >= $sinceSql",[$shopId])['c'] ?? 0);
 
 // 低库存预警（阈值见 low_stock_threshold()，看板与商品列表共用）
 $lowStock=low_stock_products($shopId, 5);
@@ -49,29 +54,32 @@ $avgRating=$rating?(float)$rating['avg_rating']:0.0; $reviewCount=$rating?(int)$
 $pendingRefunds=(int)one("SELECT COUNT(*) AS n FROM refund_requests r JOIN orders o ON o.id=r.order_id WHERE o.shop_id=? AND r.status='pending'",[$shopId])['n'];
 $pendingAfterSales=(int)one("SELECT COUNT(*) AS n FROM after_sale_requests a JOIN orders o ON o.id=a.order_id WHERE o.shop_id=? AND a.status='pending'",[$shopId])['n'];
 
-// 近 30 日退款率：退款/售后单数 ÷ 支付单数（百分比保留 1 位）
-$refundCount30=(int)one("SELECT (SELECT COUNT(*) FROM refund_requests r JOIN orders o ON o.id=r.order_id WHERE o.shop_id=? AND r.created_at >= CURDATE()-INTERVAL 29 DAY)
-    +(SELECT COUNT(*) FROM after_sale_requests a JOIN orders o ON o.id=a.order_id WHERE o.shop_id=? AND a.created_at >= CURDATE()-INTERVAL 29 DAY) AS n",[$shopId,$shopId])['n'];
+// 区间内退款率：退款/售后单数 ÷ 支付单数（百分比保留 1 位）
+$refundCount30=(int)one("SELECT (SELECT COUNT(*) FROM refund_requests r JOIN orders o ON o.id=r.order_id WHERE o.shop_id=? AND r.created_at >= $sinceSql)
+    +(SELECT COUNT(*) FROM after_sale_requests a JOIN orders o ON o.id=a.order_id WHERE o.shop_id=? AND a.created_at >= $sinceSql) AS n",[$shopId,$shopId])['n'];
 $refundRate=$totalOrders30>0?round($refundCount30/$totalOrders30*100,1):0.0;
 
 page_start('经营数据看板');
 $lastMonth=date('Y-m',strtotime('-1 month'));
-echo '<p><a href="product_list.php">返回店铺管理</a> · <a href="shop_export.php?month='.h($lastMonth).'">导出上月对账单（'.h($lastMonth).'）</a></p>';
+echo '<p><a href="product_list.php">返回店铺管理</a> · <a href="shop_coupons.php">店铺优惠券</a> · <a href="shop_export.php?month='.h($lastMonth).'">导出上月对账单（'.h($lastMonth).'）</a></p>';
+echo '<nav class="tabs">';
+foreach([7=>'近 7 日',30=>'近 30 日',90=>'近 90 日'] as $d=>$label) echo '<a class="'.($rangeDays===$d?'active':'').'" href="?days='.$d.'">'.$label.'</a>';
+echo '</nav>';
 ?>
-<section class="card"><h2>近 30 日概览</h2>
+<section class="card"><h2>近 <?=$rangeDays?> 日概览</h2>
 <div class="grid">
-<div><h3>销售额（30 日）</h3><p class="price">¥ <?=h(money($totalSales30))?></p><small>已扣退款 ¥<?=h(money($refundAmount30))?></small></div>
-<div><h3>订单数（30 日）</h3><p class="stat"><?=($totalOrders30)?></p></div>
+<div><h3>销售额（<?=$rangeDays?> 日）</h3><p class="price">¥ <?=h(money($totalSales30))?></p><small>已扣退款 ¥<?=h(money($refundAmount30))?></small></div>
+<div><h3>订单数（<?=$rangeDays?> 日）</h3><p class="stat"><?=($totalOrders30)?></p></div>
 <div><h3>商品评分</h3><p class="stat"><?=h($reviewCount?number_format($avgRating,1):'暂无')?><?=($reviewCount?' 分':'')?></p><small><?=($reviewCount)?> 条评价</small></div>
-<div><h3>退款率（30 日）</h3><p class="stat"><?=h(number_format($refundRate,1))?>%</p><small>退款/售后 <?=($refundCount30)?> 单 · 支付 <?=($totalOrders30)?> 单</small></div>
+<div><h3>退款率（<?=$rangeDays?> 日）</h3><p class="stat"><?=h(number_format($refundRate,1))?>%</p><small>退款/售后 <?=($refundCount30)?> 单 · 支付 <?=($totalOrders30)?> 单</small></div>
 </div></section>
 
-<section class="card"><h2>近 30 日销售额趋势</h2>
+<section class="card"><h2>近 <?=$rangeDays?> 日销售额趋势</h2>
 <?php if($totalSales30>0): ?><div class="bars"><?php foreach($days as $d=>$day): ?><div class="bar-item"><small class="bar-label"><?=h(substr($d,5))?></small><div class="bar" title="<?=h($d)?> · 销售额 ¥<?=h(money($day['amount_cents']))?> · <?=((int)$day['count'])?> 单" style="width:<?=($day['amount_cents']>0?max(2,(int)round($day['amount_cents']/$maxDaily*100)):0)?>%"></div></div><?php endforeach; ?></div>
 <p class="muted">柱宽按日销售额归一化，悬停可查看日期、金额与单数。</p>
-<?php else: ?><p class="muted">近 30 日暂无有效订单数据。</p><?php endif; ?></section>
+<?php else: ?><p class="muted">近 <?=$rangeDays?> 日暂无有效订单数据。</p><?php endif; ?></section>
 
-<section class="card"><h2>商品销量排行</h2>
+<section class="card"><h2>商品销量排行 <span class="badge">全部时间</span></h2>
 <?php if(!$soldRows): ?><p class="muted">暂无销量数据。</p><?php else: ?>
 <div class="grid"><div><h3>热销 Top 5</h3><table><tr><th>商品</th><th>销量</th></tr><?php foreach($top as $row): ?><tr><td><?=h($row['title'])?></td><td><?=((int)$row['sold'])?></td></tr><?php endforeach; ?></table></div>
 <div><h3>滞销 Bottom 5</h3><table><tr><th>商品</th><th>销量</th></tr><?php foreach($bottom as $row): ?><tr><td><?=h($row['title'])?></td><td><?=((int)$row['sold'])?></td></tr><?php endforeach; ?></table></div></div><?php endif; ?></section>

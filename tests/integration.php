@@ -1905,6 +1905,28 @@ $offMsg = one("SELECT content FROM order_messages WHERE order_id=? AND sender_ro
 check($offOrder['status'] === 'cancelled' && $offRefund['status'] === 'approved', 'offline refund closes order and approves request');
 check($offStock === $stockBefore + 1, 'offline refund restores stock');
 check($offMsg && strpos($offMsg['content'], 'QA20261217999') !== false, 'offline refund leaves voucher trace in order messages');
+$offVoucher = one('SELECT refund_channel, refund_ref FROM refund_requests WHERE order_id=?', [$qOffId]);
+check($offVoucher && $offVoucher['refund_channel'] === '支付宝' && $offVoucher['refund_ref'] === 'QA20261217999', 'offline refund stores structured channel and reference');
+
+// ===== 2026-12-17 P2：商户券（店铺归属 + 跨店禁用）=====
+$qCouponId = admin_create_coupon('QA商户券', 500, 0, 10, 0, null, 'product', $p1ProductId, null, $tShopId);
+$qCoupon = one('SELECT scope, product_id, shop_id FROM coupons WHERE id=?', [$qCouponId]);
+check((int)$qCoupon['shop_id'] === $tShopId, 'merchant coupon binds shop_id');
+check($qCoupon['scope'] === 'all' && $qCoupon['product_id'] === null, 'merchant coupon forces scope=all（不支持指定单品）');
+query("INSERT INTO user_coupons(user_id,coupon_id,status,claimed_at) VALUES(?,?,'unused',NOW())", [$pcBuyer, $qCouponId]);
+$qUcId = (int)$conn->insert_id;
+$sameShopTitles = array_column(coupons_for_user($pcBuyer, null, [$p1ProductId], [$tShopId]), 'title');
+check(in_array('QA商户券', $sameShopTitles, true), 'merchant coupon offered when whole cart belongs to its shop');
+$otherShopTitles = array_column(coupons_for_user($pcBuyer, null, [$p1ProductId], [$tShopId + 9999]), 'title');
+check(!in_array('QA商户券', $otherShopTitles, true), 'merchant coupon hidden when cart shops do not match');
+$mixedShopTitles = array_column(coupons_for_user($pcBuyer, null, [$p1ProductId], [$tShopId, $tShopId + 9999]), 'title');
+check(!in_array('QA商户券', $mixedShopTitles, true), 'merchant coupon hidden in multi-shop cart（只保留平台券）');
+$qForeignProduct = one('SELECT id FROM products WHERE shop_id<>? AND status=1 LIMIT 1', [$tShopId]);
+if ($qForeignProduct) {
+    try { coupon_consume_locked($pcBuyer, $qUcId, 10000, [(int)$qForeignProduct['id']]); check(false, 'merchant coupon must reject foreign-shop product'); }
+    catch (DomainException $e) { check(strpos($e->getMessage(), '仅限在所属店铺') !== false, 'merchant coupon rejects foreign-shop product at consume time'); }
+}
+check((bool)one('SELECT id FROM coupons WHERE shop_id IS NULL AND active=1 LIMIT 1'), 'platform coupons untouched by merchant coupon change');
 $_SESSION = $_p1Sess;
 echo "$assertions integration assertions passed. Test database: $testDb\n";
 // 成功即自清理：失败时走到这里之前就抛异常退出，临时库会保留供排查（30 天后由 scripts/cleanup_test_databases.php 兜底清理）

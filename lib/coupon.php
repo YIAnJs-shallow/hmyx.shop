@@ -16,8 +16,8 @@ if (!function_exists('query')) {
 }
 
 /** 用户可用的未使用优惠券（可加最低消费过滤；$orderProductIds 传数组时按券适用范围过滤，null 保持既有行为） */
-function coupons_for_user($userId, $grandTotalCents = null, $orderProductIds = null) {
-    $sql = 'SELECT uc.id, c.title, c.discount_cents, c.min_spend_cents, c.expire_at, c.scope, c.product_id, c.valid_days
+function coupons_for_user($userId, $grandTotalCents = null, $orderProductIds = null, $shopIds = null) {
+    $sql = 'SELECT uc.id, c.title, c.discount_cents, c.min_spend_cents, c.expire_at, c.scope, c.product_id, c.valid_days, c.shop_id
             FROM user_coupons uc JOIN coupons c ON c.id = uc.coupon_id
             WHERE uc.user_id = ? AND uc.status = "unused" AND c.active = 1
               AND (c.expire_at IS NULL OR c.expire_at > NOW())
@@ -33,6 +33,13 @@ function coupons_for_user($userId, $grandTotalCents = null, $orderProductIds = n
         $sql .= $ids
             ? ' AND (c.scope = "all" OR (c.scope = "product" AND c.product_id IN ('.implode(',', $ids).')))'
             : ' AND c.scope = "all"';
+    }
+    // 商户券只在本单商品全部来自该店铺时可选：$shopIds 是本单涉及的店铺集合，只有集合恰好一个店铺才放出该店券
+    if ($shopIds !== null) {
+        $shopIdList = array_values(array_unique(array_map('intval', (array)$shopIds)));
+        $sql .= (count($shopIdList) === 1)
+            ? ' AND (c.shop_id IS NULL OR c.shop_id = '.$shopIdList[0].')'
+            : ' AND c.shop_id IS NULL';
     }
     $sql .= ' ORDER BY c.discount_cents DESC, uc.id ASC';
     return rows($sql, $params);
@@ -108,7 +115,7 @@ function coupon_grant_newuser($userId, $inOuterTransaction = false) {
  * 返回优惠金额（分）；无效则抛出异常。
  */
 function coupon_consume_locked($userId, $userCouponId, $grandTotalCents, $orderProductIds = null) {
-    $uc = one('SELECT uc.*, c.discount_cents, c.min_spend_cents, c.active, c.expire_at, c.scope, c.product_id, c.valid_days
+    $uc = one('SELECT uc.*, c.discount_cents, c.min_spend_cents, c.active, c.expire_at, c.scope, c.product_id, c.valid_days, c.shop_id
                FROM user_coupons uc JOIN coupons c ON c.id = uc.coupon_id
                WHERE uc.id=? AND uc.user_id=? FOR UPDATE', [(int)$userCouponId, (int)$userId]);
     if (!$uc) throw new DomainException('优惠券不存在');
@@ -116,6 +123,20 @@ function coupon_consume_locked($userId, $userCouponId, $grandTotalCents, $orderP
     if (!(int)$uc['active']) throw new DomainException('优惠券已下架');
     if ($uc['expire_at'] && strtotime($uc['expire_at']) <= time()) throw new DomainException('优惠券已过期');
     if (coupon_user_expired($uc)) throw new DomainException('优惠券已过期');
+    // 商户券权威校验：本单商品必须全部属于券所属店铺（后端兜底，前端下拉已按店铺过滤）
+    $couponShopId = (int)($uc['shop_id'] ?? 0);
+    if ($couponShopId > 0) {
+        $shopIdList = array_values(array_unique(array_map('intval', (array)$orderProductIds)));
+        if (!$shopIdList) throw new DomainException('该优惠券仅限在所属店铺的商品使用');
+        $holders = [];
+        foreach ($shopIdList as $pid) {
+            $row = one('SELECT shop_id FROM products WHERE id=?', [$pid]);
+            if (!$row) throw new DomainException('该优惠券仅限在所属店铺的商品使用');
+            $holders[] = (int)($row['shop_id'] ?? 0);
+        }
+        $holders = array_values(array_unique($holders));
+        if (count($holders) !== 1 || $holders[0] !== $couponShopId) throw new DomainException('该优惠券仅限在所属店铺的商品使用');
+    }
     // 适用范围权威校验：scope=product 时本次订单商品必须包含指定商品（先校验后计价，服务端兜底防篡改）
     if (($uc['scope'] ?? 'all') === 'product' && !in_array((int)$uc['product_id'], array_map('intval', (array)$orderProductIds), true)) {
         throw new DomainException('该优惠券仅适用于指定商品');
@@ -134,8 +155,9 @@ function coupon_restore_for_order($orderId) {
     query("UPDATE user_coupons SET status='unused', used_at=NULL WHERE id=? AND status='used'", [(int)$ucId]);
 }
 
-/** 后台创建优惠券（校验后 INSERT，返回新券 id）；非法输入抛 DomainException，审计由调用方记录 */
-function admin_create_coupon($title, $discountCents, $minSpendCents, $totalCount, $isNewuser, $expireAt, $scope = 'all', $productId = 0, $validDays = null) {
+/** 后台创建优惠券（校验后 INSERT，返回新券 id）；非法输入抛 DomainException，审计由调用方记录
+ *  $shopId 非空 = 商户券（仅限该店铺商品，适用范围固定为本店全部商品，商户自行发放） */
+function admin_create_coupon($title, $discountCents, $minSpendCents, $totalCount, $isNewuser, $expireAt, $scope = 'all', $productId = 0, $validDays = null, $shopId = null) {
     $title = trim((string)$title);
     $discountCents = (int)$discountCents;
     $minSpendCents = (int)$minSpendCents;
@@ -167,8 +189,15 @@ function admin_create_coupon($title, $discountCents, $minSpendCents, $totalCount
     } else {
         $validDays = (int)$validDays;
     }
-    query('INSERT INTO coupons(title,discount_cents,min_spend_cents,total_count,is_newuser,expire_at,scope,product_id,valid_days) VALUES(?,?,?,?,?,?,?,?,?)',
-        [$title, $discountCents, $minSpendCents, $totalCount, $isNewuser, $expireAt, $scope, $productId, $validDays]);
+    // 商户券：归属店铺必须存在且在营业，适用范围固定本店全部商品（不支持指定单个商品，避免跨店混算）
+    if ($shopId !== null) {
+        $shopId = (int)$shopId;
+        if ($shopId <= 0 || !one('SELECT id FROM shops WHERE id=? AND status=1', [$shopId])) throw new DomainException('所属店铺无效');
+        $scope = 'all';
+        $productId = null;
+    }
+    query('INSERT INTO coupons(title,discount_cents,min_spend_cents,total_count,is_newuser,expire_at,scope,product_id,valid_days,shop_id) VALUES(?,?,?,?,?,?,?,?,?,?)',
+        [$title, $discountCents, $minSpendCents, $totalCount, $isNewuser, $expireAt, $scope, $productId, $validDays, $shopId]);
     return (int)$GLOBALS['conn']->insert_id;
 }
 

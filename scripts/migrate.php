@@ -791,3 +791,11 @@ add_column('user_addresses', 'pickup_point_id', "INT NULL COMMENT '关联的自�
 if (!one("SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='user_addresses' AND CONSTRAINT_NAME='fk_ua_pickup_point'")) {
     query("ALTER TABLE user_addresses ADD CONSTRAINT fk_ua_pickup_point FOREIGN KEY (pickup_point_id) REFERENCES pickup_points(id) ON DELETE SET NULL");
 }
+
+// ===== 2026-12-17：退款凭证结构化（线下退款登记）+ 商户券归属 =====
+add_column('refund_requests', 'refund_channel', "VARCHAR(50) NOT NULL DEFAULT '' COMMENT '线下退款渠道（商户登记时填写）'");
+add_column('refund_requests', 'refund_ref', "VARCHAR(100) NOT NULL DEFAULT '' COMMENT '渠道侧退款流水号（商户登记时填写）'");
+add_column('coupons', 'shop_id', "INT NULL COMMENT '归属店铺：NULL=平台券，非空=商户券'");
+if (!one('SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME=?', ['coupons', 'idx_coupons_shop'])) {
+    query('ALTER TABLE coupons ADD INDEX idx_coupons_shop (shop_id)');
+}

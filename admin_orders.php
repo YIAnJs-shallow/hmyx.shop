@@ -18,10 +18,13 @@ $mcReply=(int)one("SELECT COUNT(*) AS n FROM reviews r JOIN products p ON p.id=r
 $mcChat = shop_chat_unread_merchant($mcShopId);
 $mcChatThreads = $mcChat ? shop_chat_threads_merchant($mcShopId) : [];
 $where='EXISTS(SELECT 1 FROM shops s WHERE s.id=o.shop_id AND s.user_id=? AND s.status=1)'; $params=[$userId];
+// 通知深链：?order_id=N 直接把列表收窄到这一单（仍受上面的店铺归属约束，不能跨店查看）
+$focusOrderId=(int)($_GET['order_id'] ?? 0);
+if($focusOrderId>0){$where.=' AND o.id=?'; $params[]=$focusOrderId; $status='all';}
 if($status!=='all') {$where.=' AND o.status=?'; $params[]=$status;}
 $page=max(1,(int)($_GET['page'] ?? 1)); $offset=($page-1)*15;
 $count=one('SELECT COUNT(*) AS n FROM orders o WHERE '.$where,$params)['n'];
-$orders=rows('SELECT o.*,r.status AS refund_status,r.reason,a.status AS after_sale_status,a.reason AS after_sale_reason,a.return_express_company,a.return_express_no FROM orders o LEFT JOIN refund_requests r ON r.order_id=o.id LEFT JOIN after_sale_requests a ON a.order_id=o.id WHERE '.$where.' ORDER BY o.id DESC LIMIT 15 OFFSET '.$offset,$params);
+$orders=rows('SELECT o.*,r.status AS refund_status,r.reason,r.refund_channel,r.refund_ref,r.processed_at AS refund_processed_at,a.status AS after_sale_status,a.reason AS after_sale_reason,a.return_express_company,a.return_express_no FROM orders o LEFT JOIN refund_requests r ON r.order_id=o.id LEFT JOIN after_sale_requests a ON a.order_id=o.id WHERE '.$where.' ORDER BY o.id DESC LIMIT 15 OFFSET '.$offset,$params);
 $unreadMessages=order_message_unread_counts(array_column($orders,'id'),'merchant');
 page_start('商家工作台 · 订单发货与售后');
 ?>
@@ -71,16 +74,11 @@ foreach($orders as $order): $id=(int)$order['id']; ?>
 <?php else: ?><form class="row" method="post" action="order_action.php"><?=csrf_field()?><input type="hidden" name="order_id" value="<?=$id?>"><label>退款渠道 <input name="refund_channel" maxlength="50" placeholder="如：支付宝" required></label><label>退款流水号 <input name="refund_ref" maxlength="100" placeholder="渠道侧退款单号" required></label><button name="action" value="refund_offline">线下退款登记</button></form><p class="muted small">该单非演示支付，系统不会自动退款：请先在支付渠道完成退款，再在此登记渠道与流水号，系统会释放库存并通知买家。</p>
 <?php endif; ?>
 <?=action_button($id,'refund_reject','拒绝退款')?>
+<?php elseif($order['refund_status']==='approved' && ($order['refund_channel'] ?? '')!==''): ?><p class="notice">线下退款已办理：<?=h($order['refund_channel'])?> · 流水号 <?=h($order['refund_ref'])?><?=($order['refund_processed_at']?' · '.h($order['refund_processed_at']):'')?></p>
 <?php elseif($order['status']==='paid'): ?><form class="row" method="post" action="order_action.php"><?=csrf_field()?><input type="hidden" name="order_id" value="<?=$id?>"><label>快递公司 <input name="express_company" maxlength="50" required></label><label>运单号 <input name="express_no" pattern="[A-Za-z0-9-]{5,100}" maxlength="100" required></label><button name="action" value="ship">确认发货</button></form><?php endif; ?>
 <?php if($order['express_no']): ?><a href="express_detail.php?order_id=<?=$id?>"><?=h($order['express_company'])?> <?=h($order['express_no'])?></a><?php endif; ?>
 <p><a href="order_messages.php?order_id=<?=$id?>">订单留言<?php if(!empty($unreadMessages[$id])): ?>（<?=(int)$unreadMessages[$id]?> 条新留言）<?php endif; ?></a></p></section>
 <?php endforeach; ?><nav class="tabs"><?php if($page>1): ?><a href="?status=<?=h($status)?>&page=<?=$page-1?>">上一页</a><?php endif; ?><span>第 <?=$page?> 页 · 共 <?=(int)$count?> 笔</span><?php if($page*15<$count): ?><a href="?status=<?=h($status)?>&page=<?=$page+1?>">下一页</a><?php endif; ?></nav>
-<?php // 本店商品评价：每条首评仅可回复一次（已回复的只读展示）
-$shopReviews=rows('SELECT r.id,r.rating,r.content,r.reply_content,r.replied_at,r.created_at,u.username,p.title FROM reviews r JOIN products p ON p.id=r.product_id JOIN shops s ON s.id=p.shop_id JOIN users u ON u.id=r.user_id WHERE s.user_id=? AND s.status=1 AND r.parent_id IS NULL ORDER BY r.id DESC LIMIT 20',[$userId]);
-if($shopReviews): ?><section class="card"><h2>本店商品评价</h2>
-<?php foreach($shopReviews as $r): ?><article><strong><?=h($r['title'])?> · <?=h(mb_substr($r['username'],0,1))?>*** · <?=(int)$r['rating']?> 星</strong><p class="product-copy"><?=h($r['content'])?></p><small><?=h($r['created_at'])?></small>
-<?php if($r['reply_content']): ?><p class="notice">已回复：<?=h($r['reply_content'])?>（<?=h($r['replied_at'])?>）</p>
-<?php else: ?><form method="post" action="review_reply.php" class="row"><?=csrf_field()?><input type="hidden" name="review_id" value="<?=(int)$r['id']?>"><label>回复（2 至 500 字）<input name="reply" minlength="2" maxlength="500" required></label><button>回复评价</button></form><?php endif; ?>
-<hr class="divider"></article><?php endforeach; ?>
-</section><?php endif; ?>
+<?php // 评价回复已迁到独立页 shop_reviews.php（带筛选与分页），这里只留入口 ?>
+<p><a class="btn-buy-link" href="shop_reviews.php?filter=pending">评价管理 · 待回复 <?=(int)$mcReply?> 条 ›</a></p>
 <?php page_end(); ?>

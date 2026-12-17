@@ -13,6 +13,7 @@ $id = (int)($_POST['order_id'] ?? 0);
 $action_permissions = [
     'ship' => 'order.ship',
     'refund_approve' => 'order.refund',
+    'refund_offline' => 'order.refund',
     'refund_reject' => 'order.refund',
     'after_sale_approve' => 'order.refund',
     'after_sale_reject' => 'order.refund',
