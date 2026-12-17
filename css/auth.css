@@ -227,7 +227,7 @@ body.auth-page {
     left: 12px;
     top: 11px;
     font-size: 14px;
-    color: #94a3b8;
+    color: #cbd5e1;
     pointer-events: none;
     transition: transform 200ms ease, font-size 200ms ease, color 200ms ease;
     transform-origin: left center;
@@ -237,9 +237,9 @@ body.auth-page {
 .input-group input {
     width: 100%;
     padding: 24px 12px 8px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(8, 13, 26, 0.38);
     color: #f1f5f9;
     font-size: 14px;
     outline: none;

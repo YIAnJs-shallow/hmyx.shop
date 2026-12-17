@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>找回密码 - 惠蒙优选</title>
-    <link rel="stylesheet" href="css/auth.css?v=9">
+    <link rel="stylesheet" href="css/auth.css?v=10">
 </head>
 <body class="auth-page">
     <div class="auth-wrap">
