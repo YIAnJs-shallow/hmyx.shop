@@ -62,7 +62,7 @@ function status_name($status) {
 
 
 function after_sale_status_name($status) {
-    return ['pending'=>'待商家处理','approved'=>'商家已同意，请寄回商品','rejected'=>'商家已拒绝','received'=>'商家已收货，待支付渠道退款','refunded'=>'退货退款已完成'][$status] ?? $status;
+    return ['pending'=>'待商家处理','approved'=>'商家已同意，请寄回商品','rejected'=>'商家已拒绝','received'=>'商家已收货，待支付渠道退款','refunding'=>'渠道退款处理中','refund_failed'=>'渠道退款失败，可重试','refunded'=>'退货退款已完成'][$status] ?? $status;
 }
 
 

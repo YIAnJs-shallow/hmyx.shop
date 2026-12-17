@@ -845,3 +845,13 @@ add_column('refund_requests', 'attempt_count', "TINYINT NOT NULL DEFAULT 0 COMME
 
 // 退款申请最后更新时间：渠道退款补单扫描据此判断"卡在处理中"
 add_column('refund_requests', 'updated_at', "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后更新时间'");
+
+// 退货退款（售后收货那一步）同样走真实渠道退款：状态机与幂等字段对齐 refund_requests
+$asCol = one("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='after_sale_requests' AND COLUMN_NAME='status'");
+if ($asCol && strpos((string)$asCol['COLUMN_TYPE'], 'refunding') === false) {
+    query("ALTER TABLE after_sale_requests MODIFY COLUMN status ENUM('pending','approved','rejected','received','refunding','refund_failed','refunded') NULL DEFAULT 'pending'");
+}
+add_column('after_sale_requests', 'out_request_no', "VARCHAR(80) NOT NULL DEFAULT '' COMMENT '渠道退款幂等号（同一售后单重试复用）'");
+add_column('after_sale_requests', 'last_error', "VARCHAR(255) NOT NULL DEFAULT '' COMMENT '最近一次渠道退款失败原因'");
+add_column('after_sale_requests', 'attempt_count', "TINYINT NOT NULL DEFAULT 0 COMMENT '渠道退款尝试次数'");
+add_column('after_sale_requests', 'updated_at', "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后更新时间'");

@@ -24,7 +24,7 @@ if($focusOrderId>0){$where.=' AND o.id=?'; $params[]=$focusOrderId; $status='all
 if($status!=='all') {$where.=' AND o.status=?'; $params[]=$status;}
 $page=max(1,(int)($_GET['page'] ?? 1)); $offset=($page-1)*15;
 $count=one('SELECT COUNT(*) AS n FROM orders o WHERE '.$where,$params)['n'];
-$orders=rows('SELECT o.*,r.status AS refund_status,r.reason,r.refund_channel,r.refund_ref,r.out_request_no,r.last_error,r.attempt_count,r.processed_at AS refund_processed_at,a.status AS after_sale_status,a.reason AS after_sale_reason,a.return_express_company,a.return_express_no FROM orders o LEFT JOIN refund_requests r ON r.order_id=o.id LEFT JOIN after_sale_requests a ON a.order_id=o.id WHERE '.$where.' ORDER BY o.id DESC LIMIT 15 OFFSET '.$offset,$params);
+$orders=rows('SELECT o.*,r.status AS refund_status,r.reason,r.refund_channel,r.refund_ref,r.out_request_no,r.last_error,r.attempt_count,r.processed_at AS refund_processed_at,a.status AS after_sale_status,a.reason AS after_sale_reason,a.return_express_company,a.return_express_no,a.out_request_no AS as_out_request_no,a.last_error AS as_last_error,a.attempt_count AS as_attempt_count FROM orders o LEFT JOIN refund_requests r ON r.order_id=o.id LEFT JOIN after_sale_requests a ON a.order_id=o.id WHERE '.$where.' ORDER BY o.id DESC LIMIT 15 OFFSET '.$offset,$params);
 $unreadMessages=order_message_unread_counts(array_column($orders,'id'),'merchant');
 page_start('商家工作台 · 订单发货与售后');
 ?>
@@ -68,6 +68,9 @@ foreach($orders as $order): $id=(int)$order['id']; ?>
 <?php elseif($order['after_sale_status']==='approved'): ?><p class="notice">退货退款：<?=h(after_sale_status_name($order['after_sale_status']))?> · <?=h($order['after_sale_reason'])?></p>
 <?php if($order['return_express_no']): ?><p>退货物流：<?=h($order['return_express_company'])?> · <?=h($order['return_express_no'])?></p><?=action_button($id,'after_sale_receive','确认收货并处理退款')?><?php else: ?><p class="muted">等待买家寄回商品并填写退货物流</p><?php endif; ?>
 <?php elseif($order['after_sale_status']): ?><p class="notice">退货退款：<?=h(after_sale_status_name($order['after_sale_status']))?> · <?=h($order['after_sale_reason'])?></p>
+<?php if($order['after_sale_status']==='refunding'): ?><p class="muted small">已提交支付渠道，幂等号 <?=h((string)($order['as_out_request_no'] ?? ''))?>，稍后刷新查看结果。</p>
+<?php elseif($order['after_sale_status']==='refund_failed'): ?><p class="notice error">退货退款未成功：<?=h((string)($order['as_last_error'] ?? ''))?>（已尝试 <?=(int)($order['as_attempt_count'] ?? 0)?> 次）</p><?=action_button($id,'after_sale_receive','重试渠道退款')?>
+<?php elseif($order['after_sale_status']==='received'): ?><p class="muted small">历史单标记：货已收到，退款需人工核销。</p><?php endif; ?>
 <?php endif; ?>
 <?php if($order['refund_status']==='pending'): ?><p class="notice">退款原因：<?=h($order['reason'])?></p>
 <?php if(($order['payment_method'] ?? 'demo')==='demo'): ?><?=action_button($id,'refund_approve','批准演示退款')?>

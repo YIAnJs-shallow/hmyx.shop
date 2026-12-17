@@ -44,7 +44,7 @@ $refundSql = "SELECT 'refund' AS kind, r.id, r.order_id, r.reason, r.status, r.c
         o.order_no, o.status AS order_status, o.payment_method, o.paid_cents, u.username
     FROM refund_requests r JOIN orders o ON o.id=r.order_id LEFT JOIN users u ON u.id=r.user_id
     WHERE " . implode(' AND ', $refundWhere);
-$afterSql = "SELECT 'after_sale' AS kind, a.id, a.order_id, a.reason, a.status, a.created_at, a.processed_at, NULL AS last_error,
+$afterSql = "SELECT 'after_sale' AS kind, a.id, a.order_id, a.reason, a.status, a.created_at, a.processed_at, a.last_error,
         a.return_express_company, a.return_express_no,
         o.order_no, o.status AS order_status, o.payment_method, o.paid_cents, u.username
     FROM after_sale_requests a JOIN orders o ON o.id=a.order_id LEFT JOIN users u ON u.id=a.user_id
@@ -155,9 +155,12 @@ require __DIR__ . '/inc/header.php';
                 <?= refund_action_form($t['order_id'], 'refund_reject', '驳回') ?>
             <?php elseif ($t['status'] === 'refunding'): ?>
                 <span style="color:#94a3b8;font-size:.82rem;">渠道退款处理中，稍后刷新查看</span>
-            <?php elseif ($t['status'] === 'refund_failed'): ?>
+            <?php elseif ($t['status'] === 'refund_failed' && $t['kind'] === 'refund'): ?>
                 <div style="color:#fca5a5;font-size:.82rem;margin-bottom:4px;"><?= h((string)($t['last_error'] ?? '渠道退款未成功')) ?></div>
                 <?= refund_action_form($t['order_id'], 'refund_approve', '重试渠道退款') ?>
+            <?php elseif ($t['status'] === 'refund_failed' && $t['kind'] === 'after_sale'): ?>
+                <div style="color:#fca5a5;font-size:.82rem;margin-bottom:4px;"><?= h((string)($t['last_error'] ?? '退货退款未成功')) ?></div>
+                <?= refund_action_form($t['order_id'], 'after_sale_receive', '重试渠道退款') ?>
             <?php elseif ($t['status'] === 'pending' && $t['kind'] === 'after_sale'): ?>
                 <?= refund_action_form($t['order_id'], 'after_sale_approve', '同意退货') ?>
                 <?= refund_action_form($t['order_id'], 'after_sale_reject', '驳回') ?>

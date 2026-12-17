@@ -156,6 +156,8 @@ pending ──同意──> refunding ──渠道成功──> refunded（=原 
 - **R2**：失败重试 + 补单扫描 cron + 后台重试入口。
 - **R3（可选）**：部分退款（需要 `refund_items` 明细表 + 按行退款金额）、微信支付通道（`lib/wxpay.php`，同构抽象）。
 
+**实施状态（2026-12-17 已落地）**：R1+R2 完成，并已扩到退货退款链路——`after_sale_requests` 同样加 `out_request_no / last_error / attempt_count / updated_at`，状态枚举补 `refunding / refund_failed`；商家「确认收货并处理退款」对非 demo 单整单原路退回，幂等号 `order_no-A{售后ID}`，失败落 `refund_failed` 可重试，补单 cron 同时扫两条链路。`received` 只保留给历史数据。真实沙箱成功回执仍未人工验证（缺密钥）。
+
 ---
 
 ## 四、京东那套购物流程：软件功能 + 现实条件

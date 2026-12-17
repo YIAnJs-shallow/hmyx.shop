@@ -157,12 +157,13 @@ check(one('SELECT status FROM after_sale_requests WHERE order_id=?',[$afterSaleA
 check((int)one('SELECT stock FROM products WHERE id=?',[$p2])['stock']===8,'approved after-sale restores stock once');
 rejects(function()use($afterSaleApproved,$merchant){change_order($afterSaleApproved,$merchant,'after_sale_receive');},'repeat after-sale receipt cannot inflate stock');
 $_SESSION['role']='user';
-$afterSaleOnline=(int)create_orders($buyer,$p2,1,$address,'after-sale-online')[0]; change_order($afterSaleOnline,$buyer,'pay'); query("UPDATE orders SET payment_method='online' WHERE id=?",[$afterSaleOnline]);
+$afterSaleOnline=(int)create_orders($buyer,$p2,1,$address,'after-sale-online')[0]; change_order($afterSaleOnline,$buyer,'pay'); query("UPDATE orders SET payment_method='online',paid_cents=1990 WHERE id=?",[$afterSaleOnline]);
 $_SESSION['role']='merchant'; change_order($afterSaleOnline,$merchant,'ship',['express_company'=>'测试快递','express_no'=>'TEST65432']);
 $_SESSION['role']='user'; change_order($afterSaleOnline,$buyer,'receive'); change_order($afterSaleOnline,$buyer,'after_sale',['reason'=>'线上支付退货退款']);
-$_SESSION['role']='merchant'; change_order($afterSaleOnline,$merchant,'after_sale_approve'); change_order($afterSaleOnline,$merchant,'after_sale_receive');
-check(one('SELECT status FROM after_sale_requests WHERE order_id=?',[$afterSaleOnline])['status']==='received','online-payment after-sale awaits payment-channel refund');
-check((int)one('SELECT stock FROM products WHERE id=?',[$p2])['stock']===7,'online-payment after-sale does not restore stock');
+$_SESSION['role']='merchant'; change_order($afterSaleOnline,$merchant,'after_sale_approve');
+rejects(function()use($afterSaleOnline,$merchant){change_order($afterSaleOnline,$merchant,'after_sale_receive');},'online after-sale refund without channel keys stays retryable');
+check(one('SELECT status FROM after_sale_requests WHERE order_id=?',[$afterSaleOnline])['status']==='refund_failed','online-payment after-sale goes through channel refund (failure kept retryable)');
+check((int)one('SELECT stock FROM products WHERE id=?',[$p2])['stock']===7,'online-payment after-sale does not restore stock until channel refund succeeds');
 $_SESSION['role']='user';
 $expired=(int)create_orders($buyer,$p1,1,$address,'expired-order')[0];
 query('UPDATE orders SET created_at=NOW()-INTERVAL 4 HOUR WHERE id=?',[$expired]); expire_orders($buyer); expire_orders($buyer);
@@ -1853,7 +1854,7 @@ $paidNotice = one('SELECT title, body FROM user_notifications WHERE user_id=? OR
 check($paidNotice && $paidNotice['title'] === '新订单待发货', 'paid order notifies merchant with 待发货 title');
 check($paidNotice && strpos($paidNotice['body'], '199.00') !== false && strpos($paidNotice['body'], 'QA20261217001') !== false, 'paid order notice carries amount and order_no');
 $orderSrc = file_get_contents(__DIR__ . '/../lib/order.php');
-check(substr_count($orderSrc, 'notify_shop_owner(') === 4, 'paid helper + refund/fail/after_sale branches notify merchant');
+check(substr_count($orderSrc, 'notify_shop_owner(') === 5, 'paid helper + refund/fail + after_sale/fail branches notify merchant');
 $reviewSrc = file_get_contents(__DIR__ . '/../review.php');
 check(strpos($reviewSrc, 'notify_shop_owner') !== false, 'review.php notifies shop owner');
 $auditNotifySrc = file_get_contents(__DIR__ . '/../admin/product_audit.php');
@@ -2005,6 +2006,28 @@ $rfRow2 = one('SELECT status,out_request_no,attempt_count FROM refund_requests W
 check($rfRow2['attempt_count'] === 2 && $rfRow2['out_request_no'] === $rfRow1['out_request_no'], 'retry reuses out_request_no and bumps attempt_count');
 check(strpos((string)file_get_contents(__DIR__.'/../scripts/cron_refund_reconcile.php'), 'refund_failed') !== false, 'reconcile cron scans refund_failed');
 check(strpos((string)file_get_contents(__DIR__.'/../scripts/cron_refund_reconcile.php'), 'refunding') !== false, 'reconcile cron rescues stuck refunding');
+// ===== 2026-12-17 R2 延伸：退货退款（售后收货）同样走渠道退款 =====
+query("INSERT INTO orders(order_no,user_id,total_amount,discount_amount,total_price,status,shop_id,stock_reserved,payment_method,paid_cents,paid_at,created_at)
+    VALUES('QA-AS-STATE',?,80.00,0.00,80.00,'shipped',?,0,'alipay_sandbox',8000,NOW(),NOW())", [$stBuyer, $stShop]);
+$asOrderId = (int)$conn->insert_id;
+query("INSERT INTO after_sale_requests(order_id,user_id,reason,status,return_express_company,return_express_no) VALUES(?,?,'退货退款渠道测试','approved','测试快递','SF1234567890')", [$asOrderId, $stBuyer]);
+$asId = (int)$conn->insert_id;
+$_SESSION = ['user_id' => $pcMerchUid, 'role' => 'merchant', 'csrf_token' => 'qa-csrf'];
+try { change_order($asOrderId, $pcMerchUid, 'after_sale_receive'); check(false, 'after-sale channel refund without keys must not report success'); }
+catch (DomainException $e) { check(strpos($e->getMessage(), '待重试') !== false, 'after-sale channel refund failure is retryable'); }
+$asRow1 = one('SELECT status,out_request_no,last_error,attempt_count FROM after_sale_requests WHERE id=?', [$asId]);
+check($asRow1['status'] === 'refund_failed', 'after-sale refund lands in refund_failed');
+check($asRow1['attempt_count'] === 1 && $asRow1['out_request_no'] === 'QA-AS-STATE-A'.$asId, 'after-sale refund stores idempotent out_request_no');
+check((string)$asRow1['last_error'] !== '', 'after-sale refund records last_error');
+check(one('SELECT status FROM orders WHERE id=?', [$asOrderId])['status'] === 'shipped', 'order stays shipped until after-sale refund succeeds');
+$asNotice = one("SELECT title FROM user_notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", [$pcMerchUid]);
+check($asNotice && $asNotice['title'] === '退货退款渠道退款失败', 'merchant notified when after-sale refund fails');
+try { change_order($asOrderId, $pcMerchUid, 'after_sale_receive'); check(false, 'after-sale retry still fails without keys'); }
+catch (DomainException $e) { check(true, 'after-sale retry reachable from refund_failed'); }
+$asRow2 = one('SELECT status,out_request_no,attempt_count FROM after_sale_requests WHERE id=?', [$asId]);
+check($asRow2['attempt_count'] === 2 && $asRow2['out_request_no'] === $asRow1['out_request_no'], 'after-sale retry reuses out_request_no and bumps attempt_count');
+check(strpos((string)file_get_contents(__DIR__.'/../scripts/cron_refund_reconcile.php'), 'after_sale_requests') !== false, 'reconcile cron also scans after-sale refunds');
+check(after_sale_status_name('refund_failed') === '渠道退款失败，可重试', 'after-sale status label covers channel failure');
 $_SESSION = $_p1Sess;
 echo "$assertions integration assertions passed. Test database: $testDb\n";
 // 成功即自清理：失败时走到这里之前就抛异常退出，临时库会保留供排查（30 天后由 scripts/cleanup_test_databases.php 兜底清理）

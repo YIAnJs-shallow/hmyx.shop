@@ -15,6 +15,17 @@ function notify_shop_order_paid(array $order) {
         'admin_orders.php?order_id='.(int)($order['id'] ?? 0));
 }
 
+// 调用支付渠道退款：返回 [是否成功, 失败原因]。渠道异常（未配密钥/网络/签名）一律当失败处理，
+// 由调用方落 refund_failed 状态，绝不让单子卡在"处理中"。
+function channel_refund_attempt($orderNo, $amountCents, $outRequestNo) {
+    require_once __DIR__.'/alipay.php';
+    try {
+        return [(bool)alipay_trade_refund($orderNo, (int)$amountCents, (string)$outRequestNo), ''];
+    } catch (Throwable $e) {
+        return [false, $e->getMessage()];
+    }
+}
+
 
 // 订单当前阶段应付金额（分）：普通单沿用 小计−券−积分−会员折扣 口径；预售定金阶段取商品定金×数量，尾款阶段取 total−已付
 function order_payable_cents(array $order) {
@@ -460,14 +471,7 @@ function change_order($id, $actor, $action, $data = []) {
                     query("UPDATE refund_requests SET status='refunding',out_request_no=?,attempt_count=attempt_count+1,last_error='' WHERE id=? AND status IN ('pending','refund_failed')",
                         [$outNo, (int)$request['id']]);
                     $conn->commit(); // 先提交退款中状态，外部接口不能留在事务里
-                    $gatewayError = '';
-                    try {
-                        $gatewayOk = alipay_trade_refund($order['order_no'], $amountCents, $outNo);
-                    } catch (Throwable $e) {
-                        // 渠道异常（未配置密钥/网络/签名）也归到可重试失败态，不能让单子卡在 refunding
-                        $gatewayOk = false;
-                        $gatewayError = $e->getMessage();
-                    }
+                    list($gatewayOk, $gatewayError) = channel_refund_attempt($order['order_no'], $amountCents, $outNo);
                     $conn->begin_transaction();
                     if (!$gatewayOk) {
                         $reason = $gatewayError !== '' ? mb_substr('渠道退款未成功：'.$gatewayError, 0, 255) : '渠道退款未成功（网络/签名/渠道拒绝），可重试';
@@ -511,8 +515,9 @@ function change_order($id, $actor, $action, $data = []) {
             if (!$request) throw new DomainException('没有待处理的退货退款申请');
             query('UPDATE after_sale_requests SET status=?,processed_at=NOW() WHERE id=?', [$action === 'after_sale_approve' ? 'approved' : 'rejected', (int)$request['id']]);
         } elseif ($action === 'after_sale_receive' && $manager && in_array($order['status'], ['shipped','completed'], true)) {
-            // 事务内 FOR UPDATE 锁定 approved 状态的售后单：状态一旦流转（received/refunded）即拒绝重复回补
-            $request = one("SELECT * FROM after_sale_requests WHERE order_id=? AND status='approved' FOR UPDATE", [$id]);
+            // 事务内 FOR UPDATE 锁定待收货/渠道失败的售后单：状态一旦流转（refunded）即拒绝重复回补，
+            // refund_failed 允许重试（与仅退款 refund_approve 的重试口径一致）
+            $request = one("SELECT * FROM after_sale_requests WHERE order_id=? AND status IN ('approved','refund_failed') FOR UPDATE", [$id]);
             if (!$request) throw new DomainException('该售后单状态已变化');
             if ($order['payment_method'] === 'demo') {
                 // release_stock 依 stock_reserved 标志位整单只回补一次：sku_id>0 回补 product_skus，默认规格回补 products
@@ -527,7 +532,31 @@ function change_order($id, $actor, $action, $data = []) {
                 query("UPDATE after_sale_requests SET status='refunded', received_at=NOW() WHERE id=?", [(int)$request['id']]);
                 settle_exclude_order((int)$id); // 退货退款完成：退出结算（已结算的靠跨期调整冲回）
             } else {
-                query("UPDATE after_sale_requests SET status='received', received_at=NOW() WHERE id=?", [(int)$request['id']]);
+                // 真实渠道退货退款：整单原路退回，幂等号 order_no-A{售后ID}，重试复用；先落库再调渠道
+                $outNo = trim((string)($request['out_request_no'] ?? ''));
+                if ($outNo === '') $outNo = $order['order_no'].'-A'.(int)$request['id'];
+                $amountCents = (int)round(((float)$order['paid_cents']) * 100);
+                if ($amountCents <= 0) throw new DomainException('订单实付金额异常，无法发起渠道退款');
+                query("UPDATE after_sale_requests SET status='refunding',out_request_no=?,attempt_count=attempt_count+1,last_error='' WHERE id=? AND status IN ('approved','refund_failed')",
+                    [$outNo, (int)$request['id']]);
+                $conn->commit(); // 先提交退款中状态，外部接口不能留在事务里
+                list($gatewayOk, $gatewayError) = channel_refund_attempt($order['order_no'], $amountCents, $outNo);
+                $conn->begin_transaction();
+                if (!$gatewayOk) {
+                    $reason = $gatewayError !== '' ? mb_substr('渠道退款未成功：'.$gatewayError, 0, 255) : '渠道退款未成功（网络/签名/渠道拒绝），可重试';
+                    query("UPDATE after_sale_requests SET status='refund_failed',last_error=? WHERE id=?", [$reason, (int)$request['id']]);
+                    notify_shop_owner((int)($order['shop_id'] ?? 0), 'refund', '退货退款渠道退款失败',
+                        '订单 '.$order['order_no'].' 的退货退款未成功，请在订单页重试或线下登记。', 'admin_orders.php?order_id='.(int)$id);
+                    $conn->commit();
+                    throw new DomainException('渠道退款未成功，已标记为待重试（可在订单页重新发起）');
+                }
+                release_stock($order);
+                if ($order['status'] === 'shipped') {
+                    query("UPDATE orders SET status='cancelled' WHERE id=?", [$id]);
+                }
+                if ((int)$order['points_paid'] > 0) grant_points((int)$order['user_id'], 'pay', (int)$order['points_paid'], (int)$id, '退货退款返还积分抵扣');
+                query("UPDATE after_sale_requests SET status='refunded', received_at=NOW() WHERE id=?", [(int)$request['id']]);
+                settle_exclude_order((int)$id);
             }
         } else { throw new DomainException('无权操作或订单状态已改变，请刷新查看'); }
         if ($backend) audit_log('order.' . $action, 'order', $id, ['previous_status'=>$order['status']], 'success', true);
