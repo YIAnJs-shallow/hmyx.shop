@@ -186,17 +186,13 @@ function alipay_query_trade($orderNo) {
     if (is_string($override) && $override !== '') {
         $body = $override; // 仅集成测试注入完整签名响应，不真调外网
     } else {
-        // 沙箱网关仅支持 GET；TLS 证书与主机名强制校验
-        $ch = curl_init(ALIPAY_GATEWAY . '?' . http_build_query($params));
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 10,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2,
-        ]);
-        $body = curl_exec($ch);
-        if ($body === false) { $error = curl_error($ch); curl_close($ch); error_log('alipay_query_trade curl: ' . $error); return null; }
-        curl_close($ch);
+        // 统一走 alipay_gateway_probe：与预检同一条 curl 通道（含 SSL 校验失败时的沙箱回退），
+        // 避免两处 curl 配置漂移导致「预检能过、查单却 null」这种只在 Web SAPI 下出现的差异
+        $body = alipay_gateway_probe($params);
+        if ($body === false) {
+            error_log('alipay_query_trade gateway unreachable order_no=' . $orderNo);
+            return null;
+        }
     }
     $response = alipay_verify_api_response($body, 'alipay_trade_query_response');
     if (!is_array($response) || ($response['code'] ?? '') !== '10000') {

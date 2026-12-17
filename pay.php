@@ -12,8 +12,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST' && ($_POST['action'] ?? '')==='a
     $payable = order_payable_cents($order);
     $titles = rows('SELECT product_title AS title FROM order_items WHERE order_id=?', [$id]);
     $subject = mb_substr(implode('、', array_column($titles, 'title')), 0, 60, 'UTF-8');
+    // 支付宝要求订单标题不能含 / = & 这类字符，命中会直接报“订单信息无法识别”
+    $subject = str_replace(['/', '=', '&'], ' ', $subject);
     // 跳转前预检：沙箱网关存在 invalid-signature 平台侧抖动，换签重试拿到可用参数再渲染表单，
     // 保证浏览器提交的 URL 与预检通过的 URL 完全一致（timestamp/sign 均来自预检结果）
+    // product_code 是电脑网站支付必填项，缺了收银台只会回 INVALID_PARAMETER「订单信息无法识别」
     $params = alipay_signed_request_with_retry([
         'app_id' => ALIPAY_SANDBOX_APP_ID,
         'method' => 'alipay.trade.page.pay',
@@ -25,6 +28,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST' && ($_POST['action'] ?? '')==='a
             'out_trade_no' => $order['order_no'],
             'total_amount' => money($payable),
             'subject' => $subject,
+            'product_code' => 'FAST_INSTANT_TRADE_PAY',
         ], JSON_UNESCAPED_UNICODE),
     ]);
     if ($params === null) {
@@ -59,9 +63,11 @@ $presaleEnd = $presaleStage ? one('SELECT presale_end_at FROM products p JOIN or
 <?php endif; ?>
 <?php if ($order['status']==='pending'): ?>
 <?php if (!$presaleStage): ?><p id="reserve-line" data-remain="<?=(int)(strtotime($order['created_at'])+10800-time())?>">库存已为你保留 <span id="reserve-countdown">HH:MM:SS</span></p><?php endif; ?>
-<p class="notice">当前未接入微信或支付宝真实支付。演示支付仅用于流程测试，不会扣款。</p>
-<?php if (getenv('SHOP_DEMO_PAYMENT')==='1'): ?><?=action_button($id,'pay','确认演示支付（不扣款）')?><?php else: ?><p>演示支付未开启，请联系网站管理员。</p><?php endif; ?>
-<?php if (defined('ALIPAY_SANDBOX_APP_ID') && ALIPAY_SANDBOX_APP_ID!==''): ?><form class="inline" method="post" action="pay.php?order_id=<?=$id?>"><?=csrf_field()?><input type="hidden" name="action" value="alipay"><button>支付宝沙箱支付</button></form><form class="inline" method="post" action="pay.php?order_id=<?=$id?>"><?=csrf_field()?><input type="hidden" name="action" value="alipay_sync"><button>我已付款，核对支付状态</button></form><p class="notice">已在收银台付款但页面打不开回跳地址时，点「核对支付状态」：系统会直接向支付宝反查这笔订单，确认到账才置为已支付。</p><?php endif; ?>
+<?php if (!$presaleStage): ?><p id="reserve-line" data-remain="<?=(int)(strtotime($order['created_at'])+10800-time())?>">库存已为你保留 <span id="reserve-countdown">HH:MM:SS</span></p><?php endif; ?>
+<?php $alipayOn = defined('ALIPAY_SANDBOX_APP_ID') && ALIPAY_SANDBOX_APP_ID !== ''; ?>
+<?php if ($alipayOn): ?><p class="notice">当前为支付宝沙箱环境：用沙箱买家账号付款，不会真实扣款。</p><?php endif; ?>
+<?php if (getenv('SHOP_DEMO_PAYMENT')==='1'): ?><?=action_button($id,'pay','确认演示支付（不扣款）')?><?php elseif (!$alipayOn): ?><p class="notice">支付渠道未开启，请联系网站管理员。</p><?php endif; ?>
+<?php if ($alipayOn): ?><form class="inline" method="post" action="pay.php?order_id=<?=$id?>"><?=csrf_field()?><input type="hidden" name="action" value="alipay"><button>支付宝沙箱支付</button></form><form class="inline" method="post" action="pay.php?order_id=<?=$id?>"><?=csrf_field()?><input type="hidden" name="action" value="alipay_sync"><button>我已付款，核对支付状态</button></form><p class="notice">回跳页面打不开时点「核对支付状态」：系统直接向支付宝反查这笔单，确认到账才置为已支付。</p><?php endif; ?>
 <?=action_button($id,'cancel','取消订单')?>
 <?php endif; ?> <a href="my_orders.php">返回订单中心</a></section>
 <?php if ($order['status']==='pending' && !$presaleStage): ?>
