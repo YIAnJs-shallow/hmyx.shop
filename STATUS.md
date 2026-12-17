@@ -1,11 +1,9 @@
 # STATUS（此时此刻）
 
-> 本文件由项目负责人（Claude Code）维护：每开始一个任务、每提交一次、遇到阻塞时立即更新。
-> ROADMAP.md 管全局规划与历史；本文件只管"现在做到哪了"。
+> 本文件按用户 2026-12-17 指示维护（"规范一不生效"）：本机由豆包执行本轮任务时可直接更新。
 
-- 当前任务：TASK-20261111-05（修订自提点 DDL 审核稿并核实测试证据）
-- 进行到的步骤：已修订 docs/ddl/20261111-pickup.sql（移除已迁移的 addr_type/pickup_point，仅保留本次新增对象；回滚标注为破坏性示例；测试依据标注未核实覆盖范围；备份命令改为 Windows 环境且移除明文密码）
-- 最新提交号：f99e825（规范口径统一）
-- 下一步：等用户审核 docs/ddl/20261111-pickup.sql 后确认执行 DDL
-- 遗留：lib/pickup.php.bak、scripts/migrate.php.bak 已于 2026-11-15 删除（实测确认为修复前带 bug 旧版，零引用）；scripts/verify_pickup_history.php 为只读验证脚本无需入库；自提点相关结构已于 2026-11-14 以 information_schema 只读查询核验存在（库 my_web_db，核验范围仅限表/列/索引/外键的存在性，不含迁移执行记录、不含数据完整性）：pickup_points(10列)、order_pickups(12列)、uk_token、idx_status、uk_order、idx_point_status、fk_op_order、fk_op_point
-- 证据核实状态：测试库名 shop_test_20261111_221053_37290f 已确认为隔离测试库；506 断言通过已确认；pickup_points 和 order_pickups 两表的建表与约束覆盖已于 2026-11-14 核实，见遗留说明
+- 当前任务：商户侧 P0 收口（P0-1 业务通知 + P0-2 店铺资料）已完成，等待用户核验
+- 进行到的步骤：P0-1/P0-2 代码已提交 `bd8d712`；集成测试 529 条全绿（原 515）；emperor 店铺 id=2 已补录 经营范围=软件与虚拟服务 / 发货地=湖南省长沙市，前台 `shop.php?id=2` 实测显示徽章与发货地、商户页"资料未完善"提示消失
+- 最新提交号：`bd8d712`（本地，origin/main..HEAD 累计 9 个提交未推送）
+- 下一步：用户核验 P0 → 进 P1（③金额口径是否扣退款/佣金 ④低库存告警 ⑤线上退款仅支持 demo 支付），并顺带清掉 `lib/order.php` 确认收货分支 `level_accrue()` 重复调用（现靠函数内幂等兜底）
+- 遗留：通知链接仅到页面首页（`admin_orders.php` / `product_list.php`），未做 `?order=` 深链；预售定金阶段不发通知（订单仍 pending）；资质背书仍为空（选填）

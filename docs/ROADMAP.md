@@ -255,6 +255,7 @@
 
 ## 已完成（近期）
 
+- `bd8d712`（2026-12-17 P0 收口）商户业务通知 + 店铺资料必填：`notify_shop_owner()`（`lib/util.php`，按 `shops.user_id` 投递，shop_id=0/未知店铺跳过）接入 5 类事件——付款成功「新订单待发货」（普通支付与预售尾款，含金额/单号）、买家申请退款、买家申请退货退款（`lib/order.php`）、新评价（`review.php`，追评不打扰）、商品审核通过/驳回（`admin/product_audit.php`，沿用后台同一 mysqli 连接）；`product_list.php` 资料卡补「经营范围」字段并一并保存，发货地/经营范围改必填（空值整单不写库），资料缺失时顶部黄色提示条列出缺项。断言 515→529 全绿。数据侧：emperor 店铺 id=2 已补录 经营范围=软件与虚拟服务、发货地=湖南省长沙市（资质背书仍留空，选填）；前台 `shop.php?id=2` 已显示经营范围徽章与「发货地：湖南省长沙市」，商户页提示条消失
 - `（本次 2026-12-17 收尾轮）` 测试库自动化清理闭环：`scripts/cleanup_test_databases.php`（30 天保留、四重安全校验、默认演练、`--execute` 才删、日志 `storage/logs/db-cleanup.log`）+ `scripts/cleanup_test_databases.bat` + Windows 计划任务 `Huimeng-CleanTestDB`（每日 03:30）；首轮已清空历史 230 个 `shop_test_*`（释放 373.76 MB，失败 0）；`tests/integration.php` 成功跑完即自删临时库（失败时保留供排查，由 30 天规则兜底）
 - `（本次 2026-12-17 收尾轮）` P2-1 会话空闲超时 + Cookie 加固：前台 2 小时 / 后台 30 分钟无操作失效（`SESSION_IDLE_FRONT/ADMIN`），会话 ID 每 30 分钟轮换，Session Cookie 统一 `path=/ HttpOnly SameSite=Lax`、HTTPS 下自动加 Secure；首次带登录态的请求只初始化时间戳不误判；超时清空会话并在登录页给出「登录状态已超时」提示（admin/login.php 新增 `admin_notice` 展示）
 - `（本次 2026-12-17 收尾轮）` P2-2 LIKE 前缀通配治理：20 万行基准实测（单列 41ms / 双列 58ms 全扫，前缀 LIKE 走索引 0.9ms）→ 维持 LIKE 方案不改表结构，新增 `like_keyword()/like_contains()`（`lib/util.php`）统一做通配符转义 + 50 字截断，收敛 index.php / admin products·users·refunds·export / ai_pick / image_search / search_suggest 全部入口；实测搜索 `%` 由“命中全部 21 件”变为“仅命中标题含字面 % 的 1 件”
