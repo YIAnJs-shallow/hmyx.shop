@@ -48,7 +48,7 @@ if (!function_exists('error_page_html')) {
             . '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
             . '<title>' . $safe($title) . ' - 惠蒙优选</title>'
             . '<link rel="stylesheet" href="' . $base . 'css/style.css">'
-            . '<link rel="stylesheet" href="' . $base . 'css/sky-theme.css?v=21">'
+            . '<link rel="stylesheet" href="' . $base . 'css/sky-theme.css?v=22">'
             . '</head><body class="sky-bg err-page">'
             . '<canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>'
             . '<main class="err-card" role="main">'

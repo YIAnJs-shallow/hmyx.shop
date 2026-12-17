@@ -777,11 +777,6 @@ body.admin-body .admin-empty__link:hover { background: rgba(37, 99, 235, 0.45); 
     to   { transform: translateX(220%); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    :is(.btn-primary, .btn-success, .btn-warning, .btn-add, .btn-edit, .btn-buy-link,
-        .btn-login, .btn-login-top, .btn-hero-primary, .search-btn,
-        .btn-save, .btn-locate, .err-btn--primary)::after { display: none; }
-}
 
 /* 29b. 深空皮肤下按钮的底色渐变位移（皮肤里的 body.sky-bg .btn-* 用的是 background 简写，
    会把 §29 的 background-size 重置掉，这里用同权重选择器把它补回来） */
@@ -815,9 +810,6 @@ body.sky-bg :is(.btn-primary, .btn-success, .btn-add, .btn-edit,
 }
 :is(.nav-cta, .promo-cta, .actions button:not(:disabled), .pay-bar button:not(:disabled)):hover::after {
     animation: btnShineSweep 650ms cubic-bezier(.25, .6, .3, 1);
-}
-@media (prefers-reduced-motion: reduce) {
-    :is(.nav-cta, .promo-cta, .actions button:not(:disabled), .pay-bar button:not(:disabled))::after { display: none; }
 }
 
 /* 30. 链接去下划线：shop.css 的全局 a:hover 下划线会污染所有按钮式链接 */
@@ -891,6 +883,3 @@ body.sky-bg :is(.btn, .btn-history):hover {
 }
 body.sky-bg :is(.btn-pass):hover { box-shadow: 0 12px 26px -14px rgba(34, 197, 94, 0.9); }
 body.sky-bg :is(.btn-reject):hover { box-shadow: 0 12px 26px -14px rgba(239, 68, 68, 0.9); }
-@media (prefers-reduced-motion: reduce) {
-    :is(.btn, .btn-pass, .btn-reject, .btn-history)::after { display: none; }
-}

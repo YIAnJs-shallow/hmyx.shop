@@ -243,7 +243,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link href="assets/vendor/bootstrap5/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.css">
     <!-- 深空星空皮肤（2026-12-17 与登录页统一背景） -->
-    <link rel="stylesheet" href="css/sky-theme.css?v=21">
+    <link rel="stylesheet" href="css/sky-theme.css?v=22">
     <style>
         body { background-color: #f8f9fa; }
         .main-container { max-width: 760px; margin: 20px auto 40px; }

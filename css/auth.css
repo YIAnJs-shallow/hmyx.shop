@@ -359,10 +359,6 @@ body.auth-page {
 
 .btn-code:hover:not(:disabled)::after { animation: btnShine 650ms ease; }
 
-@media (prefers-reduced-motion: reduce) {
-    .btn-submit::after, .btn-code::after { display: none; }
-}
-
 /* 链接区 */
 .links {
     margin-top: 20px;
