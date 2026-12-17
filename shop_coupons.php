@@ -54,7 +54,7 @@ page_start('店铺优惠券');
 <?php if ($error): ?><p class="notice error" role="alert"><?=h($error)?></p><?php endif; ?>
 <section class="card"><h2>新建店铺券</h2>
 <p class="muted">店铺券只能用于本店商品：单店下单时可用，多店合并结算时仅平台券可选。</p>
-<form method="post" class="row">
+<form method="post" class="grid">
 <?=csrf_field()?>
 <input type="hidden" name="action" value="create">
 <label>券标题 <input name="title" maxlength="100" required placeholder="如：外星仔加速器 满100减15"></label>
