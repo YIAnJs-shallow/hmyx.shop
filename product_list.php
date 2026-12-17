@@ -180,7 +180,7 @@ foreach ($products as $p) {
     <link href="assets/vendor/bootstrap5/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.css">
     <!-- 深空星空皮肤（2026-12-17 与登录页统一背景） -->
-    <link rel="stylesheet" href="css/sky-theme.css?v=17">
+    <link rel="stylesheet" href="css/sky-theme.css?v=19">
     <style>
         body { background: #f1f5f9; }
         .main-container { max-width: 960px; margin: 24px auto 48px; }

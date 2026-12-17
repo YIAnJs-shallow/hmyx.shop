@@ -37,10 +37,10 @@
     <title><?= h(setting('site_name')) ?> - <?= h(setting('site_slogan')) ?></title>
     <!-- shop.css 提供推荐板块的卡片类名；style.css 在后以保持整页现有观感 -->
     <link rel="stylesheet" href="css/shop.css?v=13">
-    <link rel="stylesheet" href="css/style.css?v=9">
+    <link rel="stylesheet" href="css/style.css?v=10">
     <link rel="stylesheet" href="css/user_menu.css?v=2">
     <!-- 深空星空皮肤：全屏极光画布（2026-12-17 与登录页统一） -->
-    <link rel="stylesheet" href="css/sky-theme.css?v=6">
+    <link rel="stylesheet" href="css/sky-theme.css?v=19">
 </head>
 <body class="page-home sky-bg">
 <canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas>
@@ -235,7 +235,7 @@
                 <div style="font-size:1.15rem;font-weight:800;letter-spacing:1px;margin-bottom:4px;">🎉 新人专享 · 三重好礼等你领</div>
                 <div style="font-size:0.9rem;color:rgba(255,255,255,0.85);">首单立减 ¥15 · 免运费 3 单 · 新人专享价</div>
             </div>
-            <a href="welcome.php" style="background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;font-weight:800;padding:11px 28px;border-radius:999px;text-decoration:none;box-shadow:0 10px 24px -8px rgba(245,158,11,0.7);white-space:nowrap;">查看详情</a>
+            <a href="welcome.php" class="promo-cta" style="background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;font-weight:800;padding:11px 28px;border-radius:999px;text-decoration:none;box-shadow:0 10px 24px -8px rgba(245,158,11,0.7);white-space:nowrap;">查看详情</a>
         </div>
         <?php endif; ?>
 

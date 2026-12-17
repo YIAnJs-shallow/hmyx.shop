@@ -735,3 +735,87 @@ body.admin-body .admin-empty__link:hover { background: rgba(37, 99, 235, 0.45); 
     .err-card { padding: 30px 22px 24px; }
     .err-btn { flex: 1 1 100%; }
 }
+
+/* 29. 按钮扫光（统一登录按钮的 hover 效果：45° 高光从左扫到右 + 底色渐变位移 + 上浮发光） */
+:is(.btn-primary, .btn-success, .btn-warning, .btn-add, .btn-edit, .btn-buy-link,
+    .btn-login, .btn-login-top, .btn-hero-primary, .search-btn,
+    .btn-save, .btn-locate, .err-btn--primary) {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    background-size: 200% 100%;
+    background-position: 0 0;
+    transition: background-position 320ms ease, box-shadow 320ms ease, transform 200ms ease, filter 200ms ease;
+}
+:is(.btn-primary, .btn-success, .btn-warning, .btn-add, .btn-edit, .btn-buy-link,
+    .btn-login, .btn-login-top, .btn-hero-primary, .search-btn,
+    .btn-save, .btn-locate, .err-btn--primary)::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 45%;
+    height: 100%;
+    background: linear-gradient(45deg, transparent 12%, rgba(255, 255, 255, 0.62) 50%, transparent 88%);
+    transform: translateX(-120%);
+    pointer-events: none;
+    z-index: 1;
+}
+:is(.btn-primary, .btn-success, .btn-warning, .btn-add, .btn-edit, .btn-buy-link,
+    .btn-login, .btn-login-top, .btn-hero-primary, .search-btn,
+    .btn-save, .btn-locate, .err-btn--primary):hover::after {
+    animation: btnShineSweep 650ms cubic-bezier(.25, .6, .3, 1);
+}
+:is(.btn-primary, .btn-success, .btn-add, .btn-edit, .btn-login, .btn-login-top,
+    .btn-hero-primary, .search-btn, .btn-save):hover {
+    background-position: 100% 0;
+}
+.btn-buy-link:hover, .btn-locate:hover, .err-btn--primary:hover { filter: brightness(1.06); }
+
+@keyframes btnShineSweep {
+    from { transform: translateX(-120%); }
+    to   { transform: translateX(220%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.btn-primary, .btn-success, .btn-warning, .btn-add, .btn-edit, .btn-buy-link,
+        .btn-login, .btn-login-top, .btn-hero-primary, .search-btn,
+        .btn-save, .btn-locate, .err-btn--primary)::after { display: none; }
+}
+
+/* 29b. 深空皮肤下按钮的底色渐变位移（皮肤里的 body.sky-bg .btn-* 用的是 background 简写，
+   会把 §29 的 background-size 重置掉，这里用同权重选择器把它补回来） */
+body.sky-bg :is(.btn-primary, .btn-success, .btn-add, .btn-edit,
+    .btn-login, .btn-hero-primary, .search-btn, .btn-save, .btn-buy-link) {
+    background-size: 200% 100%;
+    background-position: 0 0;
+}
+body.sky-bg :is(.btn-primary, .btn-success, .btn-add, .btn-edit,
+    .btn-login, .btn-hero-primary, .search-btn, .btn-save):hover {
+    background-position: 100% 0;
+}
+
+/* 29c. 其余主要按钮纳入扫光：导航登录注册、新人横幅 CTA、详情页购买、结算提交 */
+:is(.nav-cta, .promo-cta, .actions button:not(:disabled), .pay-bar button:not(:disabled)) {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+}
+:is(.nav-cta, .promo-cta, .actions button:not(:disabled), .pay-bar button:not(:disabled))::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 45%;
+    height: 100%;
+    background: linear-gradient(45deg, transparent 12%, rgba(255, 255, 255, 0.62) 50%, transparent 88%);
+    transform: translateX(-120%);
+    pointer-events: none;
+    z-index: 1;
+}
+:is(.nav-cta, .promo-cta, .actions button:not(:disabled), .pay-bar button:not(:disabled)):hover::after {
+    animation: btnShineSweep 650ms cubic-bezier(.25, .6, .3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+    :is(.nav-cta, .promo-cta, .actions button:not(:disabled), .pay-bar button:not(:disabled))::after { display: none; }
+}

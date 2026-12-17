@@ -89,30 +89,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>管理后台登录 - 惠蒙优选</title>
     <link rel="stylesheet" href="../css/style.css">
-    <link rel="stylesheet" href="../css/sky-theme.css?v=17">
+    <link rel="stylesheet" href="../css/sky-theme.css?v=19">
     <style>
         body { display: flex; align-items: center; justify-content: center; min-height: 100vh;
-               background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #312e81 100%); }
-        .admin-login-box { background: #fff; padding: 40px 36px; border-radius: 16px; width: 380px;
-                           box-shadow: 0 24px 48px -12px rgba(0,0,0,0.4); }
-        .admin-login-box h1 { font-size: 1.4rem; text-align: center; margin-bottom: 6px; }
-        .admin-login-box .sub { text-align: center; color: #64748b; font-size: 0.85rem; margin-bottom: 26px; }
+               background: linear-gradient(135deg, #060a16 0%, #0d1b3a 55%, #1b1740 100%); }
+        /* 玻璃拟态登录框：与前台登录页同一套口径（顶部天光高光 + 中段半透 + 底部压深） */
+        .admin-login-box {
+            position: relative;
+            padding: 40px 36px; border-radius: 22px; width: 380px;
+            background:
+                radial-gradient(120% 82% at 50% -14%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 62%),
+                linear-gradient(158deg, rgba(255, 255, 255, 0.12) 0%, rgba(17, 25, 40, 0.42) 44%, rgba(8, 13, 26, 0.58) 100%);
+            backdrop-filter: blur(26px) saturate(150%);
+            -webkit-backdrop-filter: blur(26px) saturate(150%);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow:
+                0 30px 70px -28px rgba(2, 6, 23, 0.85),
+                inset 0 1px 0 rgba(255, 255, 255, 0.28),
+                inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+            color: #e2e8f0;
+        }
+        @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            .admin-login-box { background: rgba(11, 18, 34, 0.94); }
+        }
+        .admin-login-box h1 { font-size: 1.4rem; text-align: center; margin: 0 0 6px; color: #f8fafc; }
+        .admin-login-box .sub { text-align: center; color: #94a3b8; font-size: 0.85rem; margin-bottom: 26px; }
         .field { margin-bottom: 16px; }
-        .field label { display: block; font-size: 0.88rem; font-weight: 600; color: #475569; margin-bottom: 6px; }
-        .field input { width: 100%; padding: 11px 13px; border: 1.5px solid #e2e8f0; border-radius: 8px;
-                       box-sizing: border-box; font-size: 0.95rem; outline: none; transition: border-color .2s, box-shadow .2s; }
-        .field input:focus { border-color: #2563eb; box-shadow: 0 0 0 4px rgba(37,99,235,.12); }
+        .field label { display: block; font-size: 0.88rem; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
+        .field input { width: 100%; padding: 11px 13px; border: 1.5px solid rgba(255, 255, 255, 0.14); border-radius: 10px;
+                       background: rgba(255, 255, 255, 0.06); color: #f1f5f9;
+                       box-sizing: border-box; font-size: 0.95rem; outline: none; transition: border-color .2s, box-shadow .2s, background .2s; }
+        .field input::placeholder { color: rgba(226, 232, 240, 0.45); }
+        .field input:focus { border-color: #60a5fa; background: rgba(255, 255, 255, 0.1); box-shadow: 0 0 0 4px rgba(59, 130, 246, .22); }
         .captcha-row { display: flex; gap: 10px; align-items: center; }
         .captcha-row input { flex: 1; }
-        .captcha-row img { height: 42px; border-radius: 6px; border: 1px solid #e2e8f0; cursor: pointer; }
-        .btn-login { width: 100%; padding: 12px; margin-top: 8px; border: none; border-radius: 8px;
+        .captcha-row img { height: 42px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.18); cursor: pointer; }
+        .btn-login { width: 100%; padding: 12px; margin-top: 8px; border: none; border-radius: 10px;
                      background: var(--grad-brand); color: #fff; font-size: 1rem; font-weight: 700;
                      cursor: pointer; box-shadow: var(--shadow-brand); }
-        .btn-login:hover { filter: brightness(1.08); }
-        .msg { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; padding: 10px 12px;
-               border-radius: 8px; margin-bottom: 16px; font-size: 0.88rem; text-align: center; }
-        .msg-info { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
-        .back-link { display: block; text-align: center; margin-top: 20px; font-size: 0.85rem; color: #64748b; }
+        .msg { background: rgba(239, 68, 68, .14); color: #fca5a5; border: 1px solid rgba(239, 68, 68, .35); padding: 10px 12px;
+               border-radius: 10px; margin-bottom: 16px; font-size: 0.88rem; text-align: center; }
+        .msg-info { background: rgba(59, 130, 246, .14); color: #93c5fd; border-color: rgba(59, 130, 246, .35); }
+        .back-link { display: block; text-align: center; margin-top: 20px; font-size: 0.85rem; color: #94a3b8; text-decoration: none; }
+        .back-link:hover { color: #e2e8f0; }
     </style>
 </head>
 <body class="sky-bg">

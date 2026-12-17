@@ -123,23 +123,37 @@ body.auth-page {
     width: 400px;
     max-width: 100%;
     padding: 36px 32px;
-    border-radius: 20px;
-    background: rgba(17, 25, 40, 0.72);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 22px;
+    /* 玻璃拟态：顶部一道天光高光 + 中段半透 + 底部压深，
+       极光能透进来看得见，文字又不至于飘在亮色上 */
+    background:
+        radial-gradient(120% 82% at 50% -14%, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0) 62%),
+        linear-gradient(158deg, rgba(255, 255, 255, 0.13) 0%, rgba(17, 25, 40, 0.40) 44%, rgba(8, 13, 26, 0.56) 100%);
+    backdrop-filter: blur(26px) saturate(150%);
+    -webkit-backdrop-filter: blur(26px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow:
+        0 30px 70px -28px rgba(2, 6, 23, 0.85),
+        inset 0 1px 0 rgba(255, 255, 255, 0.30),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
     color: #e2e8f0;
 }
 
-/* 卡片背后静态渐变光晕（原旋转动画会逐帧重算 blur 造成卡顿，迁移 Canvas 时移除动画只留静态） */
+/* 不透玻璃的浏览器（老内核 / 关闭特效）退回原来的实心卡片，保证可读 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .auth-card { background: rgba(15, 23, 42, 0.92); }
+}
+
+/* 卡片背后静态渐变光晕（原旋转动画会逐帧重算 blur 造成卡顿，迁移 Canvas 时移除动画只留静态）
+   卡片变透明后光晕会顶到玻璃上，降低不透明度让它只当氛围，不抢文字 */
 .auth-card::before {
     content: '';
     position: absolute;
     inset: -3px;
-    border-radius: 23px;
+    border-radius: 25px;
     background: conic-gradient(#3b82f6, #8b5cf6, #06b6d4, #3b82f6);
-    filter: blur(40px);
-    opacity: 0.5;
+    filter: blur(44px);
+    opacity: 0.32;
     z-index: -1;
     pointer-events: none;
 }
@@ -316,6 +330,30 @@ body.auth-page {
 @keyframes btnShine {
     from { transform: translateX(-100%); }
     to   { transform: translateX(200%); }
+}
+
+/* 「获取验证码」是描边按钮，白光照不出来，换成淡蓝光带（同一套节奏） */
+.btn-code {
+    position: relative;
+    overflow: hidden;
+}
+
+.btn-code::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 60%;
+    height: 100%;
+    background: linear-gradient(45deg, transparent, rgba(147, 197, 253, 0.30), transparent);
+    transform: translateX(-120%);
+    pointer-events: none;
+}
+
+.btn-code:hover:not(:disabled)::after { animation: btnShine 650ms ease; }
+
+@media (prefers-reduced-motion: reduce) {
+    .btn-submit::after, .btn-code::after { display: none; }
 }
 
 /* 链接区 */
