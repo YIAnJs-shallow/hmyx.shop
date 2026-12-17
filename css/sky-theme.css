@@ -796,6 +796,15 @@ body.sky-bg :is(.btn-primary, .btn-success, .btn-add, .btn-edit,
     overflow: hidden;
     isolation: isolate;
 }
+/* 行内 <a> 上的 overflow:hidden 不生效，高光条会漏到按钮外面（压住旁边的导航项），
+   这里把它们变成块级框以便裁切 */
+:is(.nav-cta, .promo-cta) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.4;
+    vertical-align: middle;
+}
 :is(.nav-cta, .promo-cta, .actions button:not(:disabled), .pay-bar button:not(:disabled))::after {
     content: '';
     position: absolute;

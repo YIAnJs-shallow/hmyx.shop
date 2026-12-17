@@ -89,7 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>管理后台登录 - 惠蒙优选</title>
     <link rel="stylesheet" href="../css/style.css">
-    <link rel="stylesheet" href="../css/sky-theme.css?v=23">
+    <link rel="stylesheet" href="../css/sky-theme.css?v=25">
     <style>
         body { display: flex; align-items: center; justify-content: center; min-height: 100vh;
                background: linear-gradient(135deg, #060a16 0%, #0d1b3a 55%, #1b1740 100%); }
