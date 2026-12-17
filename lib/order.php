@@ -20,7 +20,7 @@ function notify_shop_order_paid(array $order) {
 function channel_refund_attempt($orderNo, $amountCents, $outRequestNo) {
     require_once __DIR__.'/alipay.php';
     try {
-        return [(bool)alipay_trade_refund($orderNo, (int)$amountCents, (string)$outRequestNo), ''];
+        return alipay_trade_refund_detail($orderNo, (int)$amountCents, (string)$outRequestNo);
     } catch (Throwable $e) {
         return [false, $e->getMessage()];
     }
@@ -467,6 +467,8 @@ function change_order($id, $actor, $action, $data = []) {
                     $outNo = trim((string)($request['out_request_no'] ?? ''));
                     if ($outNo === '') $outNo = $order['order_no'].'-R'.(int)$request['id']; // 幂等号：同一申请重试复用
                     $amountCents = (int)round(((float)$order['paid_cents']) * 100);
+                    // 支付宝沙箱单支付成功时未回写 paid_cents（实付以发起支付时的应付口径为准），退款金额回退到应付口径
+                    if ($amountCents <= 0) $amountCents = order_payable_cents($order);
                     if ($amountCents <= 0) throw new DomainException('订单实付金额异常，无法发起渠道退款');
                     query("UPDATE refund_requests SET status='refunding',out_request_no=?,attempt_count=attempt_count+1,last_error='' WHERE id=? AND status IN ('pending','refund_failed')",
                         [$outNo, (int)$request['id']]);

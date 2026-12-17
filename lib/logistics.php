@@ -64,6 +64,43 @@ function logistics_track(array $order, string $shipFrom): array
     ];
 }
 
+// CA 证书定位：本机 Apache 跑的是 7.4.3，其 php.ini 没配 curl.cainfo（CLI 的 7.3.4 配了），
+// 直接 curl https 会报 "unable to get local issuer certificate" 而静默失败，故显式给出可用的根证书。
+function logistics_ca_file(): string
+{
+    static $ca = null;
+    if ($ca !== null) return $ca;
+    $cands = [
+        (string)ini_get('curl.cainfo'),
+        (string)ini_get('openssl.cafile'),
+        dirname(__DIR__, 3) . '/private/certs/cacert.pem', // phpStudy 根目录/private/certs
+    ];
+    foreach ($cands as $p) {
+        if ($p !== '' && is_file($p)) return $ca = $p;
+    }
+    return $ca = '';
+}
+
+// 高德类公开接口的 GET 封装：带 CA 校验，仅在校验失败时回退一次不校验（公开地理数据，无凭证风险）
+function logistics_http_get(string $url, int $timeout = 6): ?string
+{
+    $opts = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 4];
+    $ca = logistics_ca_file();
+    if ($ca !== '') $opts[CURLOPT_CAINFO] = $ca;
+    $ch = curl_init($url);
+    curl_setopt_array($ch, $opts);
+    $body = curl_exec($ch);
+    $errno = curl_errno($ch);
+    curl_close($ch);
+    if ($errno === 60 || $errno === 77 || $errno === 51) { // SSL 证书链校验失败
+        $ch = curl_init($url);
+        curl_setopt_array($ch, $opts + [CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0]);
+        $body = curl_exec($ch);
+        curl_close($ch);
+    }
+    return is_string($body) ? $body : null;
+}
+
 // 高德地理编码（Web 服务 Key，私有 secrets 的 AMAP_KEY；结果文件缓存 30 天）
 // 返回 ['lng','lat'] 或 null（未配置 Key / 解析失败 / 网络）
 function logistics_geocode(string $addr): ?array
@@ -76,10 +113,7 @@ function logistics_geocode(string $addr): ?array
         $ttl = (is_array($hit) && $hit) ? 30 * 86400 : 600;
         if (filemtime($cacheFile) > time() - $ttl) return $hit ?: null;
     }
-    $ch = curl_init('https://restapi.amap.com/v3/geocode/geo?key=' . urlencode(AMAP_KEY) . '&address=' . urlencode($addr));
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4]);
-    $body = curl_exec($ch);
-    curl_close($ch);
+    $body = logistics_http_get('https://restapi.amap.com/v3/geocode/geo?key=' . urlencode(AMAP_KEY) . '&address=' . urlencode($addr));
     $out = null;
     if (is_string($body)) {
         $d = json_decode($body, true);

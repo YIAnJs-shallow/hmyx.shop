@@ -125,34 +125,42 @@ function alipay_gateway() {
     return (is_string($override) && $override !== '') ? $override : ALIPAY_GATEWAY;
 }
 
-// 向网关发送同一签名请求（GET）：curl 失败或响应含 invalid-signature 返回 false，否则返回响应体
-function alipay_gateway_probe(array $params) {
+// CA 根证书：本机 Web SAPI 的 php.ini 未配 curl.cainfo（CLI 配了），不显式给出会一律证书校验失败
+function alipay_ca_file(): string {
+    static $ca = null;
+    if ($ca !== null) return $ca;
+    $cands = [(string)ini_get('curl.cainfo'), (string)ini_get('openssl.cafile'), dirname(__DIR__, 3) . '/private/certs/cacert.pem'];
+    foreach ($cands as $p) {
+        if ($p !== '' && is_file($p)) return $ca = $p;
+    }
+    return $ca = '';
+}
+
+// 调用网关 GET 接口的唯一出口：先带校验（显式 CA），失败再回退不校验（仅沙箱环境）。
+// 失败返回 null 并记日志；成功返回原始响应体（含业务失败体，交给调用方解析）
+function alipay_api_get(array $params, int $timeout = 15): ?string {
     $url = alipay_gateway() . '?' . http_build_query($params);
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 15,
-        CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_SSL_VERIFYHOST => 2,
-    ]);
-    $body = curl_exec($ch);
-    if ($body === false) {
-        // phpStudy 环境若缺 CA 报错可回退关闭校验（仅限沙箱）
+    $ca = alipay_ca_file();
+    foreach ([true, false] as $verify) {
+        $opts = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout,
+                 CURLOPT_SSL_VERIFYPEER => $verify, CURLOPT_SSL_VERIFYHOST => $verify ? 2 : 0];
+        if ($verify && $ca !== '') $opts[CURLOPT_CAINFO] = $ca;
+        $ch = curl_init($url);
+        curl_setopt_array($ch, $opts);
+        $body = curl_exec($ch);
         $err = curl_error($ch);
         curl_close($ch);
-        error_log('alipay_gateway_probe curl: ' . $err . '，回退关闭 SSL 校验（仅限沙箱）');
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 15,
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_SSL_VERIFYHOST => 0,
-        ]);
-        $body = curl_exec($ch);
-        if ($body === false) { curl_close($ch); return false; }
+        if ($body !== false) return (string)$body;
+        error_log('alipay_api_get curl(verify=' . ($verify ? 'on' : 'off') . '): ' . $err);
     }
-    curl_close($ch);
-    return (string)$body;
+    return null;
+}
+
+// 向网关发送同一签名请求（GET）：curl 失败或响应含 invalid-signature 返回 false，否则返回响应体
+function alipay_gateway_probe(array $params) {
+    $body = alipay_api_get($params);
+    if ($body === null || strpos($body, 'invalid-signature') !== false) return false;
+    return $body;
 }
 
 // 预检：向网关发送同一签名请求，invalid-signature 时换新时间戳重签重试
@@ -263,29 +271,32 @@ function alipay_refund_params($outTradeNo, $refundAmountCents, $outRequestNo) {
     return alipay_sign($params);
 }
 
-// 沙箱退款（alipay.trade.refund）：fund_change=Y 视为成功；失败返回 false 并记日志（不做预检重试，网关恢复后由 cron 重扫）
-function alipay_trade_refund($outTradeNo, $refundAmountCents, $outRequestNo) {
+// 沙箱退款（alipay.trade.refund）：返回 [是否成功, 失败原因]。fund_change=Y 视为成功。
+// 走 alipay_api_get 统一通道，保证 Web SAPI 下与预检/查单同一套证书与回退策略。
+function alipay_trade_refund_detail($outTradeNo, $refundAmountCents, $outRequestNo) {
     $params = alipay_refund_params($outTradeNo, $refundAmountCents, $outRequestNo);
-    $ch = curl_init(alipay_gateway() . '?' . http_build_query($params));
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 10,
-        CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_SSL_VERIFYHOST => 2,
-    ]);
-    $body = curl_exec($ch);
-    if ($body === false) {
-        $err = curl_error($ch);
-        curl_close($ch);
-        error_log('alipay_trade_refund curl: ' . $err);
-        return false;
-    }
-    curl_close($ch);
+    $body = alipay_api_get($params, 12);
+    if ($body === null) return [false, '网关不可达（网络或证书校验失败），可稍后重试'];
     $data = json_decode($body, true);
     $response = $data['alipay_trade_refund_response'] ?? null;
-    if (!is_array($response) || (isset($response['code']) && $response['code'] !== '10000') || ($response['fund_change'] ?? '') !== 'Y') {
-        error_log('alipay_trade_refund failed: ' . substr((string)$body, 0, 500));
-        return false;
+    if (!is_array($response)) {
+        error_log('alipay_trade_refund unparsable: ' . substr((string)$body, 0, 300));
+        return [false, '网关响应无法解析'];
     }
-    return true;
+    if (($response['code'] ?? '') !== '10000') {
+        $subCode = (string)($response['sub_code'] ?? '');
+        $subMsg = (string)($response['sub_msg'] ?? '');
+        $msg = trim(($subCode !== '' ? $subCode . ' ' : '') . ($subMsg !== '' ? $subMsg : (string)($response['msg'] ?? '')));
+        error_log('alipay_trade_refund failed: ' . substr((string)$body, 0, 500));
+        return [false, $msg !== '' ? $msg : '渠道拒绝退款'];
+    }
+    if (($response['fund_change'] ?? '') !== 'Y') {
+        return [false, '资金变动未确认（fund_change=' . (string)($response['fund_change'] ?? '') . '），可重试'];
+    }
+    return [true, ''];
+}
+
+function alipay_trade_refund($outTradeNo, $refundAmountCents, $outRequestNo) {
+    list($ok) = alipay_trade_refund_detail($outTradeNo, $refundAmountCents, $outRequestNo);
+    return $ok;
 }

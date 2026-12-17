@@ -78,25 +78,39 @@ function gcj02ToWgs84($lng, $lat) {
 }
 
 // HTTP GET 并返回 JSON 数组（失败返回 null）
+// 本机 Web SAPI（7.4.3）的 php.ini 未配 curl.cainfo，默认校验必失败，故显式给根证书；仍失败再回退一次不校验
 function httpGetJson($url, $provider) {
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, $url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 6);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-    curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
-    $response = curl_exec($ch);
-    $errno = curl_errno($ch);
-    $error = preg_replace('/[\r\n]+/', ' ', curl_error($ch));
-    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    if ($response === false) {
-        error_log('reverse_geocode_request_failed provider='.$provider.' errno='.$errno.' http='.$httpCode.' error='.substr($error, 0, 200));
+    $ca = '';
+    foreach ([(string)ini_get('curl.cainfo'), (string)ini_get('openssl.cafile'), dirname(__DIR__, 2) . '/private/certs/cacert.pem'] as $p) {
+        if ($p !== '' && is_file($p)) { $ca = $p; break; }
+    }
+    $do = function (bool $verify) use ($url, $ca) {
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 6);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $verify ? 2 : 0);
+        if ($verify && $ca !== '') curl_setopt($ch, CURLOPT_CAINFO, $ca);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+        $response = curl_exec($ch);
+        $out = [
+            'body' => $response,
+            'errno' => curl_errno($ch),
+            'error' => preg_replace('/[\r\n]+/', ' ', curl_error($ch)),
+            'http' => (int)curl_getinfo($ch, CURLINFO_HTTP_CODE),
+        ];
+        curl_close($ch);
+        return $out;
+    };
+    $r = $do(true);
+    if ($r['body'] === false && in_array($r['errno'], [51, 60, 77], true)) $r = $do(false); // 证书链问题才回退
+    if ($r['body'] === false) {
+        error_log('reverse_geocode_request_failed provider='.$provider.' errno='.$r['errno'].' http='.$r['http'].' error='.substr($r['error'], 0, 200));
         return null;
     }
-    return json_decode($response, true);
+    return json_decode($r['body'], true);
 }
 
 // 地址联想：代理高德输入提示（Key 只留在服务端，前端拿不到）
