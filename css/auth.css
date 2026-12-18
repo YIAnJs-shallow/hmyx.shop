@@ -206,6 +206,7 @@ body.auth-page {
     font-weight: bold;
     color: #64748b;
     cursor: pointer;
+    white-space: nowrap; /* 标签文字不换行：窄卡片下也不拆成「验证码登 / 录」 */
     transition: color 200ms ease;
 }
 
@@ -412,7 +413,9 @@ body.auth-page {
     .auth-brand { display: none; }
     .auth-wrap { min-height: 100vh; }
     .auth-form { padding: 12px; align-items: flex-start; padding-top: 6vh; }
-    .auth-card { margin: 12px; width: auto; }
+    /* 宽度必须定死：原 width:auto 会让卡片按当前标签页内容自适应，
+       于是「验证码登录」和「账号登录」两张卡片宽度不一致，窄的那张把标签文字挤成两行 */
+    .auth-card { margin: 12px auto; width: min(400px, 100%); }
 }
 
 /*
