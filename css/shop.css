@@ -12,6 +12,21 @@
 .hero-brand{margin:0;font-size:1.8rem;font-weight:800;letter-spacing:3px;text-align:center;background:linear-gradient(90deg,#60a5fa,#a78bfa);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
 /* Hero 内搜索表单深色适配：深色玻璃底 + 渐变蓝紫按钮（字段与提交行为不变） */
 .hero-inner .search-form{justify-content:center;flex-wrap:wrap}
+/* 首页搜索区两行栅格：第一行「关键词 + 分类 + 搜索」撑满，第二行排序与辅助入口左对齐；
+   只作用于 hero 内（滚动固定条的 .search-form 自带走内联样式，不受影响） */
+.hero-inner .search-form{flex-direction:column;align-items:stretch;gap:10px}
+.hero-inner .sf-main,.hero-inner .sf-extra{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hero-inner .sf-main .search-input{flex:1 1 260px;min-width:0}
+.hero-inner .sf-main .search-btn{flex:0 0 auto;padding:11px 32px}
+.hero-inner .sf-extra .sf-cat{flex:0 1 220px;min-width:150px;padding:8px 12px;font-size:.9rem}
+.hero-inner .sf-extra .sf-sort{flex:0 0 140px;min-width:0;padding:8px 12px;font-size:.9rem}
+.hero-inner .sf-extra .reset-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;font-size:.88rem;line-height:1.2;text-decoration:none;white-space:nowrap}
+@media(max-width:700px){
+    .hero-inner .sf-main .search-btn{flex:0 0 96px;padding:11px 0}
+    .hero-inner .sf-extra .sf-cat{flex:1 1 100%}
+    .hero-inner .sf-extra .sf-sort{flex:1 1 100%}
+    .hero-inner .sf-extra .reset-btn{flex:1 1 auto;justify-content:center}
+}
 .hero-inner .search-select{background:#1e293b;border:1px solid rgba(255,255,255,.18);color:#f1f5f9;backdrop-filter:blur(6px)}
 .hero-inner .search-input{background:#0f172a;border:1.5px solid rgba(148,163,184,.45);color:#ffffff;box-shadow:0 4px 18px rgba(2,6,23,.45)}
 .hero-inner .search-input:focus{border-color:#60a5fa}
