@@ -36,7 +36,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= h(setting('site_name')) ?> - <?= h(setting('site_slogan')) ?></title>
     <!-- shop.css 提供推荐板块的卡片类名；style.css 在后以保持整页现有观感 -->
-    <link rel="stylesheet" href="css/shop.css?v=14">
+    <link rel="stylesheet" href="css/shop.css?v=17">
     <link rel="stylesheet" href="css/style.css?v=10">
     <link rel="stylesheet" href="css/user_menu.css?v=2">
     <!-- 深空星空皮肤：全屏极光画布（2026-12-17 与登录页统一） -->
@@ -89,45 +89,33 @@
             <h1 class="hero-brand"><?= h(setting('site_name')) ?> · <?= h(setting('site_slogan')) ?></h1>
             <div class="search-bar-container" style="position: relative;">
             <form action="index.php" method="GET" class="search-form">
-                <!-- 第一行：关键词 + 搜索（输入框吃掉整行剩余宽度） -->
+                <!-- 唯一一行：关键词 + 拍照搜同款 + 搜索（2026-12-18 首页改版：去掉"全部分类""综合"两个下拉，分类下移到结果区） -->
                 <div class="sf-main">
+                    <a href="search_image.php" class="sf-cam" title="拍照搜同款：上传照片找相似商品" aria-label="拍照搜同款">📷</a>
                     <input type="text" name="keyword" id="search-keyword" class="search-input" autocomplete="off" placeholder="🔍 输入商品名称关键词搜索..." value="<?php echo htmlspecialchars($keyword); ?>">
+                    <input type="hidden" name="sort" value="<?= h($sort) ?>">
                     <button type="submit" class="search-btn">搜索</button>
                 </div>
 
-                <!-- 第二行：分类 + 排序 + 辅助入口（AI 能力未接入时不留死按钮） -->
+                <?php
+                // 分类筛选只在"用户搜过之后"出现：有关键词/已选分类/已有筛选条件才渲染，避免首屏堆下拉
+                $sfHasQuery = ($keyword !== '' || (int)$category_id > 0 || $brand !== '' || $material !== '' || $price_min !== null || $price_max !== null || $in_stock);
+                ?>
+                <?php if ($sfHasQuery): ?>
                 <div class="sf-extra">
-                    <select name="category_id" class="search-select sf-cat" aria-label="商品分类">
-    <option value="0">全部分类</option>
-    <?php foreach ($categories as $main_id => $main_cat): ?>
-        <!-- 一级大类 -->
-        <option value="<?php echo $main_id; ?>" <?php echo $category_id == $main_id ? 'selected' : ''; ?> style="font-weight: bold;">
-            【<?php echo htmlspecialchars($main_cat['name']); ?>】
-        </option>
-
-        <!-- 二级细分分类 -->
-        <?php foreach ($main_cat['subs'] as $sub): ?>
-            <option value="<?php echo $sub['id']; ?>" <?php echo $category_id == $sub['id'] ? 'selected' : ''; ?> class="opt-sub">
-                &nbsp;&nbsp;&nbsp;&nbsp;├─ <?php echo htmlspecialchars($sub['name']); ?>
-            </option>
-        <?php endforeach; ?>
-    <?php endforeach; ?>
-</select>
-
-                    <select name="sort" class="search-select sf-sort" aria-label="排序"><?php foreach($sort_labels as $key=>$label): ?><option value="<?php echo $key; ?>" <?php echo $sort===$key?'selected':''; ?>><?php echo $label; ?></option><?php endforeach; ?></select>
-
-                    <?php
-                    // 拍照搜同款 / AI 帮我挑 都依赖方舟多模态 Key（ARK_API_KEY）；未配置时按钮点进去只有"暂不可用"，故按能力渲染
-                    $sfAiReady = defined('ARK_API_KEY') && ARK_API_KEY !== '';
-                    ?>
-                    <?php if ($sfAiReady): ?>
-                        <a href="search_image.php" class="reset-btn" title="上传照片搜索同款商品">📷 拍照搜同款</a>
-                        <a href="ai_pick.php" class="reset-btn" title="AI 智能导购：一句话描述需求帮你挑">✨ AI 帮我挑</a>
-                    <?php endif; ?>
-                    <?php if (!empty($keyword) || $category_id > 0): ?>
-                        <a href="index.php" class="reset-btn">重置条件</a>
-                    <?php endif; ?>
+                    <span class="sf-label">分类</span>
+                    <select name="category_id" class="search-select sf-cat" aria-label="商品分类" onchange="this.form.submit()">
+                        <option value="0">全部</option>
+                        <?php foreach ($categories as $main_id => $main_cat): ?>
+                            <option value="<?php echo $main_id; ?>" <?php echo $category_id == $main_id ? 'selected' : ''; ?> style="font-weight: bold;">【<?php echo htmlspecialchars($main_cat['name']); ?>】</option>
+                            <?php foreach ($main_cat['subs'] as $sub): ?>
+                                <option value="<?php echo $sub['id']; ?>" <?php echo $category_id == $sub['id'] ? 'selected' : ''; ?>>　├─ <?php echo htmlspecialchars($sub['name']); ?></option>
+                            <?php endforeach; ?>
+                        <?php endforeach; ?>
+                    </select>
+                    <a href="index.php" class="reset-btn">重置条件</a>
                 </div>
+                <?php endif; ?>
             </form>
             <ul id="search-suggest" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:50;list-style:none;margin:0;padding:0;background:#fff;border:1px solid #cbd5e1;border-top:none;border-radius:0 0 8px 8px;box-shadow:0 8px 16px rgba(15,23,42,.12);max-height:320px;overflow-y:auto;"></ul>
         </div>
@@ -139,16 +127,8 @@
         <div class="sf-inner">
             <form action="index.php" method="GET" class="search-form" style="flex:1;display:flex;gap:10px;">
                 <input type="text" name="keyword" class="search-input" autocomplete="off" placeholder="🔍 搜索商品..." value="<?= h($keyword) ?>">
-                <select name="category_id" class="search-select">
-                    <option value="0">全部分类</option>
-                    <?php foreach ($categories as $main_id => $main_cat): ?>
-                        <option value="<?php echo $main_id; ?>" <?php echo $category_id == $main_id ? 'selected' : ''; ?>>【<?= h($main_cat['name']) ?>】</option>
-                        <?php foreach ($main_cat['subs'] as $sub): ?>
-                            <option value="<?php echo $sub['id']; ?>" <?php echo $category_id == $sub['id'] ? 'selected' : ''; ?>>├─ <?= h($sub['name']) ?></option>
-                        <?php endforeach; ?>
-                    <?php endforeach; ?>
-                </select>
-                <select name="sort" class="search-select" aria-label="排序"><?php foreach($sort_labels as $key=>$label): ?><option value="<?php echo $key; ?>" <?php echo $sort===$key?'selected':''; ?>><?php echo $label; ?></option><?php endforeach; ?></select>
+                <input type="hidden" name="category_id" value="<?= (int)$category_id ?>">
+                <input type="hidden" name="sort" value="<?= h($sort) ?>">
                 <input type="hidden" name="brand" value="<?= h($brand) ?>">
                 <input type="hidden" name="material" value="<?= h($material) ?>">
                 <input type="hidden" name="price_min" value="<?= $price_min === null ? '' : $price_min ?>">
@@ -624,6 +604,8 @@ if ('IntersectionObserver' in window) {
     </script>
 
     <!-- Hero 深空天空（低密度：80 星 / 2 光带，无流星无彗星；登录/注册页仍用全屏正常密度） -->
+    <?= doubao_orb_html(); ?>
+    <script src="js/doubao-orb.js?v=1"></script>
     <script src="js/sky.js?v=10"></script>
 </body>
 </html>

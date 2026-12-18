@@ -1823,9 +1823,22 @@ check(is_array($aiAns3) && $aiAns3['products'] === [] && $aiAns3['reason'] === '
 putenv('AI_PICK_FAIL');
 putenv('AI_PICK_EXTRACT_OVERRIDE');
 putenv('AI_PICK_GENERATE_OVERRIDE');
-// 12) 首页入口链接落点
+// 12) 首页入口：搜索行内只剩「拍照搜同款」，分类下拉改为搜索后出现在 sf-extra；「AI 帮我挑」入口被全站豆包圆球取代
 $aiIdx = file_get_contents(__DIR__.'/../views/index.php');
-check(strpos($aiIdx, 'ai_pick.php') !== false && strpos($aiIdx, '✨ AI 帮我挑') !== false, 'homepage search bar links to ai pick entry');
+$orbRender = file_get_contents(__DIR__.'/../lib/render.php');
+check(strpos($aiIdx, 'sf-cam') !== false && strpos($aiIdx, 'search_image.php') !== false, 'homepage search bar carries photo search entry');
+check(strpos($aiIdx, 'sf-extra') !== false && strpos($aiIdx, '$sfHasQuery') !== false, 'category filter only renders after a query');
+check(strpos($aiIdx, 'AI 帮我挑') === false && strpos($aiIdx, '全部分类</option>') === false, 'hero dropdowns and old ai pick entry removed');
+check(strpos($orbRender, 'doubao-wrap') !== false && strpos($orbRender, 'doubao-orb.js') !== false, 'site-wide doubao orb injected by page_end');
+// 豆包客服端点：未配置过则按配置缺失降级；注入固定回复走正常渲染路径
+putenv('LLM_CHAT_OVERRIDE=测试回复：建议看销量前 3 的款。');
+require_once __DIR__.'/../lib/llm.php';
+$chatReply = llm_chat([['role' => 'user', 'content' => '怎么挑蓝牙耳机']]);
+check($chatReply === '测试回复：建议看销量前 3 的款。', 'doubao chat reply passes through llm client');
+putenv('LLM_CHAT_FAIL=1');
+check(llm_chat([['role' => 'user', 'content' => 'x']]) === null, 'doubao chat degrades to null when provider unreachable');
+putenv('LLM_CHAT_FAIL');
+putenv('LLM_CHAT_OVERRIDE');
 // ===== 数据库备份真实恢复：生成列不显式写入，恢复后由 MySQL 重算 =====
 $backupPath=sys_get_temp_dir().'/hm_backup_'.bin2hex(random_bytes(6)).'.sql';
 putenv('DB_NAME='.$testDb);

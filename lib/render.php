@@ -19,7 +19,7 @@ function site_logo_html(): string {
 
 function page_start($title) {
     // 深空星空皮肤（2026-12-17）：skin 层 sky-theme.css 必须排在 shop.css 之后才覆盖得动
-    echo '<!doctype html><html lang="zh-CN" class="sky-root"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'.h($title).' · '.h(setting('site_name')).'</title><link rel="stylesheet" href="css/shop.css?v=13"><link rel="stylesheet" href="css/sky-theme.css?v=26"></head><body class="sky-bg"><canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas><header>'.site_logo_html().'<nav><a href="index.php">选购商品</a><a href="cart.php">购物车</a><a href="favorites.php">收藏</a><a href="my_coupons.php">优惠券</a><a href="my_orders.php">我的订单</a><a href="groups.php">我的拼团</a><a href="notifications.php">消息';
+    echo '<!doctype html><html lang="zh-CN" class="sky-root"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'.h($title).' · '.h(setting('site_name')).'</title><link rel="stylesheet" href="css/shop.css?v=17"><link rel="stylesheet" href="css/sky-theme.css?v=26"></head><body class="sky-bg"><canvas id="sky-canvas" data-density="low" aria-hidden="true"></canvas><header>'.site_logo_html().'<nav><a href="index.php">选购商品</a><a href="cart.php">购物车</a><a href="favorites.php">收藏</a><a href="my_coupons.php">优惠券</a><a href="my_orders.php">我的订单</a><a href="groups.php">我的拼团</a><a href="notifications.php">消息';
     if (!empty($_SESSION['user_id'])) {
         // 未读角标：一次性 COUNT 查询
         $unread = (int)one('SELECT COUNT(*) AS n FROM user_notifications WHERE user_id=? AND read_at IS NULL', [(int)$_SESSION['user_id']])['n'];
@@ -56,7 +56,23 @@ function page_end() {
         . 'var sync=function(){mt.style.opacity=localStorage.getItem("hm_motion")==="0"?"0.4":"1";};'
         . 'mt.addEventListener("click",function(){localStorage.setItem("hm_motion",localStorage.getItem("hm_motion")==="0"?"1":"0");sync();location.reload();});sync();}'
         . '})();</script>';
+    echo doubao_orb_html();
+    echo '<script src="js/doubao-orb.js?v=1" defer></script>';
     echo '<script src="js/sky.js?v=10" defer></script></body></html>';
+}
+
+// 站内「豆包」圆球客服（2026-12-18）：全站常驻，右下角悬浮，点开即对话（走后端 doubao_chat.php）
+// 抽成函数：page_end() 与首页 views/index.php（自带整页骨架、不走 page_end）共用同一段结构，避免两处手抄漂移
+function doubao_orb_html() {
+    return '<div class="doubao-wrap" id="doubao-wrap" data-csrf="' . h(csrf_token()) . '">'
+        . '<button type="button" class="doubao-orb" id="doubao-orb" aria-label="豆包 AI 导购客服" aria-expanded="false" title="豆包 AI 导购">豆包</button>'
+        . '<section class="doubao-panel" id="doubao-panel" hidden aria-label="豆包对话">'
+        . '<header class="dp-head"><span class="dp-avatar">豆</span><div><b>豆包</b><small>惠蒙优选 · AI 导购</small></div>'
+        . '<button type="button" class="dp-close" id="doubao-close" aria-label="关闭对话">×</button></header>'
+        . '<div class="dp-body" id="doubao-body"><div class="dp-msg dp-bot">你好，我是豆包。想找什么商品，或者想问下单、物流、退换货，直接说～</div></div>'
+        . '<form class="dp-foot" id="doubao-form"><input type="text" id="doubao-input" maxlength="200" placeholder="问我怎么挑、怎么退…" autocomplete="off" aria-label="输入问题">'
+        . '<button type="submit" id="doubao-send">发送</button></form>'
+        . '</section></div>';
 }
 
 

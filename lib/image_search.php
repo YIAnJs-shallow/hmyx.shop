@@ -48,13 +48,59 @@ function image_search_keywords($imageDataUrl, $apiKey = null) {
     if ($resp === false) {
         error_log('image_search curl: ' . curl_error($ch));
         curl_close($ch);
-        return null;
+        return image_search_gateway_keywords($imageDataUrl);
     }
     curl_close($ch);
     $data = json_decode((string)$resp, true);
     $content = $data['choices'][0]['message']['content'] ?? null;
     if (!is_string($content) || $content === '') {
         error_log('image_search: unexpected ark response: ' . substr((string)$resp, 0, 300));
+        // 方舟套餐口径不通时（CodingPlan 过期 / 模型未开通）改走聚合网关的多模态模型，避免「拍照搜同款」长期静默降级
+        return image_search_gateway_keywords($imageDataUrl);
+    }
+    return image_search_sanitize($content);
+}
+
+// 聚合网关兜底识图：LLM_API_KEY/LLM_API_URL/LLM_VISION_MODEL 来自 secrets.php；未配置返回 null（保持原有降级行为）
+function image_search_gateway_keywords($imageDataUrl) {
+    $key = defined('LLM_API_KEY') ? LLM_API_KEY : '';
+    $url = defined('LLM_API_URL') ? LLM_API_URL : 'https://www.dmxapi.cn/v1/chat/completions';
+    $model = defined('LLM_VISION_MODEL') ? LLM_VISION_MODEL : 'gpt-4o-mini';
+    if (!is_string($key) || trim($key) === '' || $url === '') return null;
+    $body = json_encode([
+        'model' => $model,
+        'messages' => [[
+            'role' => 'user',
+            'content' => [
+                ['type' => 'image_url', 'image_url' => ['url' => $imageDataUrl]],
+                ['type' => 'text', 'text' => '输出 3~8 个适合在电商站搜索该商品的中文关键词，JSON 数组，不要其他内容'],
+            ],
+        ]],
+        'temperature' => 0,
+    ], JSON_UNESCAPED_UNICODE);
+    $ch = curl_init($url);
+    $opts = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $key],
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_TIMEOUT => 45,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ];
+    $ca = dirname(dirname(dirname(__DIR__))) . '/private/certs/cacert.pem';
+    if (is_file($ca)) $opts[CURLOPT_CAINFO] = $ca;
+    curl_setopt_array($ch, $opts);
+    $resp = curl_exec($ch);
+    if ($resp === false) {
+        error_log('image_search gateway curl: ' . curl_error($ch));
+        curl_close($ch);
+        return null;
+    }
+    curl_close($ch);
+    $content = json_decode((string)$resp, true)['choices'][0]['message']['content'] ?? null;
+    if (!is_string($content) || $content === '') {
+        error_log('image_search gateway: unexpected response: ' . substr((string)$resp, 0, 300));
         return null;
     }
     return image_search_sanitize($content);
