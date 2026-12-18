@@ -36,7 +36,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= h(setting('site_name')) ?> - <?= h(setting('site_slogan')) ?></title>
     <!-- shop.css 提供推荐板块的卡片类名；style.css 在后以保持整页现有观感 -->
-    <link rel="stylesheet" href="css/shop.css?v=17">
+    <link rel="stylesheet" href="css/shop.css?v=18">
     <link rel="stylesheet" href="css/style.css?v=10">
     <link rel="stylesheet" href="css/user_menu.css?v=2">
     <!-- 深空星空皮肤：全屏极光画布（2026-12-17 与登录页统一） -->

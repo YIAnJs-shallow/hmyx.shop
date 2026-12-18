@@ -28,6 +28,14 @@ if (!is_string($token) || !hash_equals(csrf_token(), $token)) {
 if (!rate_limit_hit('doubao-chat:' . client_rate_ip(), 30, 600)) {
     doubao_json(false, '聊得有点快，歇几分钟再来找我～');
 }
+// 全站每日总闸（防被刷爆余额）：LLM_DAILY_MAX 条/天，默认 300；LLM_ENABLED=0 可一键关掉 AI
+$aiEnabled = !(defined('LLM_ENABLED') && (string)LLM_ENABLED === '0');
+if (!$aiEnabled) doubao_json(false, '豆包正在维护，先用顶部搜索找商品～');
+$dailyMax = defined('LLM_DAILY_MAX') ? (int)LLM_DAILY_MAX : 300;
+if ($dailyMax > 0 && !rate_limit_hit('doubao-chat-day:' . date('Ymd'), $dailyMax, 86400)) {
+    error_log('doubao_chat: daily cap reached (' . $dailyMax . ')');
+    doubao_json(false, '今天问豆包的人有点多，明天再来吧～');
+}
 
 $message = trim((string)($_POST['message'] ?? ''));
 // 控制字符与超长输入一律拒绝（前端也做了 200 字上限，这里是后端兜底）
