@@ -32,8 +32,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $priceCents = (int)$item['price_cents'];
-$dep = c2c_bp($priceCents, (int)$item['deposit_bp']);
+$dep = c2c_deposit_for($priceCents, (string)$item['category_tier']);
 $fee = c2c_bp($priceCents, (int)$item['commission_bp']);
+$meetFee = c2c_commission_for($priceCents, (string)$item['category_tier'], 'meet');
 $sellerBalance = c2c_balance((int)$item['seller_id']);
 $sellerFrozen = c2c_frozen((int)$item['seller_id']);
 $address = $me > 0 ? one('SELECT * FROM user_addresses WHERE user_id=? ORDER BY is_default DESC, id DESC LIMIT 1', [$me]) : null;
@@ -47,8 +48,8 @@ page_start('闲置详情');
         <h2><?=h($item['title'])?></h2>
         <p class="price">¥ <?=h(money($priceCents))?></p>
         <p><span class="badge"><?=h(c2c_tier_label($item['category_tier']))?></span> <?=h($item['condition_level']==='new'?'全新':($item['condition_level']==='like_new'?'几乎全新':'有使用痕迹'))?> · 卖家 <?=h($item['username'] ?: '匿名')?></p>
-        <p class="muted">卖家保证金余额 ¥<?=h(money($sellerBalance))?>（在途冻结 ¥<?=h(money($sellerFrozen))?>）· 本单需冻结 ¥<?=h(money($dep))?></p>
-        <p class="muted">平台佣金 ¥<?=h(money($fee))?>（<?=h(rtrim(rtrim(number_format($fee*100/$priceCents,2,'.',''),'0'),'.'))?>%），卖家实际到手 ¥<?=h(money($priceCents-$fee))?></p>
+        <p class="muted">卖家保证金余额 ¥<?=h(money($sellerBalance))?>（在途冻结 ¥<?=h(money($sellerFrozen))?>）· 本单需冻结 <?=$dep === 0 ? '¥0.00（50 元内低值免保证金）' : '¥'.h(money($dep))?></p>
+        <p class="muted">平台佣金 ¥<?=h(money($fee))?>（<?=h(rtrim(rtrim(number_format($fee*100/$priceCents,2,'.',''),'0'),'.'))?>%），卖家实际到手 ¥<?=h(money($priceCents-$fee))?>；约当面交收佣金降到 ¥<?=h(money($meetFee['cents']))?></p>
         <?php if ($item['status'] !== 'on_sale'): ?><p class="notice">当前状态：<?=h($item['status']==='locked'?'已被拍下':($item['status']==='sold'?'已售出':'已下架'))?></p><?php endif; ?>
         <?php if ($isOwner): ?>
             <form method="post"><?=csrf_field()?><button name="action" value="<?=$item['status']==='on_sale'?'off':'on'?>"><?=$item['status']==='on_sale'?'下架这件闲置':'重新上架'?></button></form>
@@ -68,7 +69,7 @@ page_start('闲置详情');
         </div>
         <p><label>收货地址<br><input name="receiver_address" required maxlength="255" value="<?=h($address['receiver_address'] ?? '')?>"></label></p>
         <button class="button">立即拍下（¥<?=h(money($priceCents))?>）</button>
-        <span class="muted c2c-small">拍下即冻结卖家保证金 ¥<?=h(money($dep))?>，卖家保证金不足时无法下单。</span>
+        <span class="muted c2c-small"><?=$dep === 0 ? '低值范围，卖家无需冻结保证金；' : '拍下即冻结卖家保证金 ¥'.h(money($dep)).'，'?>卖家保证金不足时无法下单。谈好价可以让卖家改单，或约当面交易（佣金只收 0.5%）。</span>
     </form>
 </section>
 <?php elseif (!$isOwner && $me === 0): ?>

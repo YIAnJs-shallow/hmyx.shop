@@ -965,3 +965,17 @@ $c2cSeed = [
 foreach ($c2cSeed as $s) {
     query('INSERT IGNORE INTO c2c_commission_rules(tier,label,commission_bp,deposit_bp,note) VALUES(?,?,?,?,?)', $s);
 }
+
+// ============================================================
+// C2C 二期（2026-12-22）：议价改价、发货方式（快递/同城跑腿/面交确认码）、
+// 面交低佣金、低值免保证金
+// ============================================================
+add_column('c2c_orders', 'item_tier', "ENUM('daily','digital','luxury','collectible') NOT NULL DEFAULT 'daily' COMMENT '品类快照（算佣金用）'");
+add_column('c2c_orders', 'delivery_mode', "ENUM('express','local','meet') NOT NULL DEFAULT 'express' COMMENT '发货方式：快递/同城跑腿/面交'");
+add_column('c2c_orders', 'pickup_code', "VARCHAR(8) NOT NULL DEFAULT '' COMMENT '面交确认码（卖家发货时生成）'");
+add_column('c2c_orders', 'reprice_count', "TINYINT NOT NULL DEFAULT 0 COMMENT '改价次数（每单限一次）'");
+add_column('c2c_orders', 'original_total_cents', "INT NOT NULL DEFAULT 0 COMMENT '改价前原价，0=未改价'");
+add_column('c2c_commission_rules', 'commission_bp_meet', "INT NOT NULL DEFAULT 50 COMMENT '面交佣金基点（平台几乎无成本）'");
+add_column('c2c_commission_rules', 'deposit_free_below_cents', "INT NOT NULL DEFAULT 5000 COMMENT '低于此价免保证金'");
+// 面交佣金写进种子（只补默认值，后台可改）
+query('UPDATE c2c_commission_rules SET commission_bp_meet=50 WHERE commission_bp_meet=0');

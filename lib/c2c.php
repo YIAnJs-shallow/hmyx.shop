@@ -6,6 +6,20 @@ require_once __DIR__.'/shop.php';
 /** 基点换算：10000 基点 = 100%，四舍五入到分 */
 function c2c_bp($cents, $bp) { return (int)round(((int)$cents) * ((int)$bp) / 10000); }
 
+/** 本单该收多少佣金：面交档更低（平台几乎无成本），快递/跑腿走标准档 */
+function c2c_commission_for($cents, $tier, $mode = 'express') {
+    $rule = c2c_rule($tier);
+    $bp = $mode === 'meet' ? (int)($rule['commission_bp_meet'] ?? 50) : (int)$rule['commission_bp'];
+    return ['bp'=>$bp, 'cents'=>c2c_bp($cents, $bp)];
+}
+
+/** 本单该冻结多少保证金：低于品类阈值直接免（骗也骗不了多少，收保证金反劝退） */
+function c2c_deposit_for($cents, $tier) {
+    $rule = c2c_rule($tier);
+    if ((int)$cents <= (int)($rule['deposit_free_below_cents'] ?? 5000)) return 0;
+    return c2c_bp($cents, (int)$rule['deposit_bp']);
+}
+
 /** 品类费率表（一次查询内缓存） */
 function c2c_rules() {
     static $rules = null;
@@ -62,7 +76,8 @@ function c2c_order_create($buyerId, $itemId, array $receiver) {
     if ($item['status'] !== 'on_sale') throw new DomainException('商品已被下单或已下架');
     if ((int)$item['seller_id'] === (int)$buyerId) throw new DomainException('不能购买自己发布的商品');
     $price = (int)$item['price_cents'];
-    $deposit = c2c_bp($price, (int)$item['deposit_bp']);
+    $tier = (string)$item['category_tier'];
+    $deposit = c2c_deposit_for($price, $tier);
     $commission = c2c_bp($price, (int)$item['commission_bp']);
     $sellerId = (int)$item['seller_id'];
     $lockKey = 'c2c_dep_'.$sellerId;
@@ -75,13 +90,51 @@ function c2c_order_create($buyerId, $itemId, array $receiver) {
         $stmt = query("UPDATE c2c_items SET status='locked' WHERE id=? AND status='on_sale'", [(int)$itemId]);
         if ($stmt->affected_rows !== 1) throw new DomainException('商品已被他人拍下');
         $orderNo = 'C'.date('ymdHis').strtoupper(bin2hex(random_bytes(2)));
-        query('INSERT INTO c2c_orders(order_no,item_id,buyer_id,seller_id,item_title,item_price_cents,total_cents,deposit_cents,commission_bp,commission_cents,seller_income_cents,receiver_name,receiver_phone,receiver_address) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            [$orderNo, (int)$itemId, (int)$buyerId, $sellerId, $item['title'], $price, $price, $deposit,
+        query('INSERT INTO c2c_orders(order_no,item_id,buyer_id,seller_id,item_title,item_tier,item_price_cents,total_cents,deposit_cents,commission_bp,commission_cents,seller_income_cents,receiver_name,receiver_phone,receiver_address) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$orderNo, (int)$itemId, (int)$buyerId, $sellerId, $item['title'], $tier, $price, $price, $deposit,
              (int)$item['commission_bp'], $commission, $price - $commission, $name, $phone, $addr]);
         $orderId = (int)$conn->insert_id;
-        c2c_ledger($sellerId, $orderId, 'freeze', -$deposit, '订单冻结保证金 '.$orderNo);
+        if ($deposit > 0) c2c_ledger($sellerId, $orderId, 'freeze', -$deposit, '订单冻结保证金 '.$orderNo);
         notify($sellerId, 'order', '你的闲置被拍下了', $item['title'].' 已被买家拍下，请尽快发货。订单号 '.$orderNo, 'c2c_trade.php');
         return ['id'=>$orderId, 'order_no'=>$orderNo, 'deposit'=>$deposit, 'commission'=>$commission];
+    } finally {
+        c2c_release($lockKey);
+    }
+}
+
+/**
+ * 卖家改价（仅待付款、每单一次）：金额、保证金、佣金、到手全部按新价重算，保证金差额当场补/退
+ * 协商好价格却没法改单，是 C2C 最致命的体验缺口（2026-12-22 补）
+ */
+function c2c_order_reprice($orderId, $sellerId, $newCents) {
+    $order = c2c_order($orderId);
+    if (!$order || (int)$order['seller_id'] !== (int)$sellerId) throw new DomainException('订单不存在');
+    if ($order['status'] !== 'pending_pay') throw new DomainException('买家已付款，不能改价；请让买家取消后重新下单');
+    if ((int)$order['reprice_count'] >= 1) throw new DomainException('每单只能改价一次，避免来回拉扯');
+    $newCents = (int)$newCents;
+    if ($newCents < 100) throw new DomainException('改后价格不能低于 1 元');
+    if ($newCents > 99999999) throw new DomainException('改后价格过高');
+    $tier = (string)($order['item_tier'] ?: 'daily');
+    $rule = c2c_rule($tier);
+    $newDeposit = c2c_deposit_for($newCents, $tier);
+    $newCommission = c2c_bp($newCents, (int)$rule['commission_bp']);
+    $oldDeposit = (int)$order['deposit_cents'];
+    $delta = $newDeposit - $oldDeposit;
+    $lockKey = 'c2c_dep_'.(int)$sellerId;
+    if (!c2c_lock($lockKey)) throw new DomainException('系统繁忙，请稍后重试');
+    try {
+        // 重读状态，防止改价与付款并发
+        $order = c2c_order($orderId);
+        if ($order['status'] !== 'pending_pay' || (int)$order['reprice_count'] >= 1) throw new DomainException('订单状态已变化，改价失败');
+        if ($delta > 0 && c2c_balance((int)$sellerId) < $delta) throw new DomainException('保证金余额不足，无法上调价格（还需补冻结 '.money($delta).'）');
+        // 注意赋值顺序：MySQL 按从左到右求值，原价必须先取，否则会被新价覆盖
+        $stmt = query('UPDATE c2c_orders SET original_total_cents=IF(original_total_cents=0,total_cents,original_total_cents), total_cents=?, item_price_cents=?, deposit_cents=?, commission_cents=?, seller_income_cents=?, reprice_count=reprice_count+1 WHERE id=? AND status=? AND reprice_count=0',
+            [$newCents, $newCents, $newDeposit, $newCommission, $newCents - $newCommission, (int)$orderId, 'pending_pay']);
+        if ($stmt->affected_rows !== 1) throw new DomainException('订单状态已变化，改价失败');
+        if ($delta > 0) c2c_ledger((int)$sellerId, (int)$orderId, 'freeze', -$delta, '改价补冻结保证金 '.$order['order_no']);
+        if ($delta < 0) c2c_ledger((int)$sellerId, (int)$orderId, 'unfreeze', -$delta, '改价退回多余保证金 '.$order['order_no']);
+        notify((int)$order['buyer_id'], 'order', '卖家已改价，请确认', $order['item_title'].'：'.money((int)$order['total_cents']).' → '.money($newCents).'，确认后按新价付款。', 'c2c_trade.php');
+        return ['total'=>$newCents, 'deposit'=>$newDeposit, 'commission'=>$newCommission];
     } finally {
         c2c_release($lockKey);
     }
@@ -96,16 +149,29 @@ function c2c_order_pay($orderId, $buyerId) {
     notify((int)$o['seller_id'], 'order', '买家已付款，钱在平台担保中', '请尽快发货，订单号 '.$o['order_no'], 'c2c_trade.php');
 }
 
-/** 卖家发货 */
-function c2c_order_ship($orderId, $sellerId, $company, $expressNo) {
+/**
+ * 卖家发货：快递 / 同城跑腿 需填公司+单号；面交由系统生成 6 位确认码，买家当面输码才结算
+ * 平台不代发货（那是自营/寄卖，要仓配和资金），只做"交付确认"的记账方
+ */
+function c2c_order_ship($orderId, $sellerId, $mode, $company = '', $expressNo = '') {
+    $mode = (string)$mode;
+    if (!in_array($mode, ['express','local','meet'], true)) throw new DomainException('请选择发货方式');
     $company = trim((string)$company);
     $expressNo = trim((string)$expressNo);
-    if ($company === '' || $expressNo === '') throw new DomainException('请填写快递公司和快递单号');
-    $stmt = query("UPDATE c2c_orders SET status='shipped', shipped_at=NOW(), auto_confirm_at=DATE_ADD(NOW(), INTERVAL 7 DAY), express_company=?, express_no=? WHERE id=? AND seller_id=? AND status='paid_escrow'",
-        [mb_substr($company,0,50), mb_substr($expressNo,0,100), (int)$orderId, (int)$sellerId]);
+    if ($mode !== 'meet' && ($company === '' || $expressNo === '')) throw new DomainException('请填写快递/跑腿公司和单号；当面交易请选「面交」');
+    $order = c2c_order($orderId);
+    if (!$order || (int)$order['seller_id'] !== (int)$sellerId) throw new DomainException('订单不存在');
+    if ($order['status'] !== 'paid_escrow') throw new DomainException('当前状态不可发货（需买家已付款）');
+    $code = $mode === 'meet' ? (string)random_int(100000, 999999) : '';
+    $stmt = query("UPDATE c2c_orders SET status='shipped', shipped_at=NOW(), auto_confirm_at=DATE_ADD(NOW(), INTERVAL 7 DAY), delivery_mode=?, express_company=?, express_no=?, pickup_code=? WHERE id=? AND seller_id=? AND status='paid_escrow'",
+        [$mode, mb_substr($company,0,50), mb_substr($expressNo,0,100), $code, (int)$orderId, (int)$sellerId]);
     if ($stmt->affected_rows !== 1) throw new DomainException('当前状态不可发货（需买家已付款）');
-    $o = c2c_order($orderId);
-    notify((int)$o['buyer_id'], 'order', '卖家已发货', $company.' '.$expressNo.'；7 天内未确认将自动确认收货。', 'c2c_trade.php');
+    if ($mode === 'meet') {
+        notify((int)$order['buyer_id'], 'order', '卖家选择当面交易', '确认码 '.$code.'，见面验货无误后把确认码填进订单完成收货。', 'c2c_trade.php');
+    } else {
+        notify((int)$order['buyer_id'], 'order', '卖家已发货', $company.' '.$expressNo.'；7 天内未确认将自动确认收货。', 'c2c_trade.php');
+    }
+    return $code;
 }
 
 /** 结算：确认收货 / 自动确认 / 裁决支持卖家 共用（只允许从 shipped 进入） */
@@ -113,18 +179,27 @@ function c2c_settle($orderId) {
     global $conn;
     $order = c2c_order($orderId);
     if (!$order) throw new DomainException('订单不存在');
-    $stmt = query("UPDATE c2c_orders SET status='completed', completed_at=NOW() WHERE id=? AND status='shipped'", [(int)$orderId]);
+    // 佣金按最终交付方式定档：面交平台几乎无履约成本，费率下调（与卖家到手同步重算）
+    $mode = (string)($order['delivery_mode'] ?: 'express');
+    $calc = c2c_commission_for((int)$order['total_cents'], (string)($order['item_tier'] ?: 'daily'), $mode);
+    $stmt = query("UPDATE c2c_orders SET status='completed', completed_at=NOW(), commission_bp=?, commission_cents=?, seller_income_cents=total_cents-? WHERE id=? AND status='shipped'",
+        [$calc['bp'], $calc['cents'], $calc['cents'], (int)$orderId]);
     if ($stmt->affected_rows !== 1) throw new DomainException('订单当前状态不可确认收货');
     c2c_ledger((int)$order['seller_id'], (int)$orderId, 'unfreeze', (int)$order['deposit_cents'], '交易完成释放保证金 '.$order['order_no']);
     query("UPDATE c2c_items SET status='sold' WHERE id=?", [(int)$order['item_id']]);
     notify((int)$order['buyer_id'], 'order', '交易完成', '订单 '.$order['order_no'].' 已确认收货，感谢使用担保交易。', 'c2c_trade.php');
-    notify((int)$order['seller_id'], 'order', '货款已结算', '平台佣金 '.money((int)$order['commission_cents']).'，实收 '.money((int)$order['seller_income_cents']).'。', 'c2c_trade.php');
-    return $order;
+    notify((int)$order['seller_id'], 'order', '货款已结算', '平台佣金 '.money($calc['cents']).'，实收 '.money((int)$order['total_cents'] - $calc['cents']).'。', 'c2c_trade.php');
+    return c2c_order($orderId);
 }
 
-function c2c_order_confirm($orderId, $buyerId) {
+/** 买家确认收货：面交必须输对卖家给买家的确认码，防止"货没到手先点确认" */
+function c2c_order_confirm($orderId, $buyerId, $code = '') {
     $order = c2c_order($orderId);
     if (!$order || (int)$order['buyer_id'] !== (int)$buyerId) throw new DomainException('订单不存在');
+    if (($order['delivery_mode'] ?? 'express') === 'meet' && $order['status'] === 'shipped'
+        && trim((string)$code) !== (string)$order['pickup_code']) {
+        throw new DomainException('面交确认码不正确，请向卖家当面核对');
+    }
     return c2c_settle($orderId);
 }
 
