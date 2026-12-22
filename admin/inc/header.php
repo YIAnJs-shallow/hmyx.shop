@@ -13,6 +13,7 @@ $admin_menu = [
     ['orders.php', '订单/售后', 'order.view'],
     ['refunds.php', '退款/售后', 'order.view'],
     ['settlements.php', '商户结算', 'order.view'],
+    ['c2c_disputes.php', 'C2C 争议裁决', 'order.view'],
     ['coupons.php', '优惠券管理', 'coupon.manage'],
     ['seckill.php', '秒杀楼层', 'coupon.manage'],
     ['users.php', '用户管理', 'user.view'],

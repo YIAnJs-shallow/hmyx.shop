@@ -242,3 +242,28 @@ button,button:hover,.button,.button:hover,
 .tabs a,.tabs a:hover,.dock-btn,.dock-btn:hover,
 .dp-msg a,.doubao-panel a,.doubao-panel a:hover{text-decoration:none!important}
 a:focus-visible,button:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
+/* ===== C2C 闲置集市（2026-12-22）===== */
+.c2c-card .thumb{width:100%;height:150px;object-fit:cover;border-radius:10px;display:block}
+.c2c-thumb-ph{display:inline-flex;width:100%;height:150px;align-items:center;justify-content:center;font-size:2.5rem;background:rgba(255,255,255,.05);border-radius:10px}
+.c2c-thumb-ph.lg{height:280px;font-size:4rem}
+.c2c-meta{font-size:.86rem;opacity:.88}
+.c2c-small{font-size:.78rem}
+.c2c-gallery{flex:0 0 340px;max-width:100%}
+.c2c-gallery img{width:100%;height:280px;object-fit:cover;border-radius:12px}
+.c2c-evidence{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.c2c-evidence img{width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid rgba(255,255,255,.16)}
+.c2c-order{border-left:3px solid rgba(120,200,255,.45)}
+@media (max-width:720px){.c2c-gallery{flex-basis:100%}}
+
+/* 集市搜索条：一行放得下，窄屏再折行 */
+.c2c-market-search{display:flex;flex-wrap:nowrap;gap:8px;align-items:center}
+.c2c-market-search .search-input{flex:1 1 auto;min-width:0}
+.c2c-market-search .search-select{flex:0 0 auto}
+@media (max-width:720px){.c2c-market-search{flex-wrap:wrap}}
+
+/* 集市搜索条 · 窄屏：输入框独占一行，下拉与搜索按钮并排 */
+@media (max-width:720px){
+  .c2c-market-search .search-input{flex:1 1 100%}
+  .c2c-market-search .search-select{flex:1 1 28%}
+  .c2c-market-search .search-btn{flex:0 0 auto}
+}

@@ -855,3 +855,113 @@ add_column('after_sale_requests', 'out_request_no', "VARCHAR(80) NOT NULL DEFAUL
 add_column('after_sale_requests', 'last_error', "VARCHAR(255) NOT NULL DEFAULT '' COMMENT '最近一次渠道退款失败原因'");
 add_column('after_sale_requests', 'attempt_count', "TINYINT NOT NULL DEFAULT 0 COMMENT '渠道退款尝试次数'");
 add_column('after_sale_requests', 'updated_at', "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后更新时间'");
+
+// ============================================================
+// C2C 闲置担保交易（2026-12-22）：集市商品、担保订单、保证金流水、争议裁决、品类费率
+// 只新增，不改现有表；金额统一 INT 分
+// ============================================================
+query("CREATE TABLE IF NOT EXISTS c2c_commission_rules (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    tier ENUM('daily','digital','luxury','collectible') NOT NULL,
+    label VARCHAR(30) NOT NULL,
+    commission_bp INT NOT NULL DEFAULT 0 COMMENT '佣金基点，100=1%',
+    deposit_bp INT NOT NULL DEFAULT 10000 COMMENT '保证金基点，10000=商品价100%',
+    note VARCHAR(200) NOT NULL DEFAULT '',
+    UNIQUE KEY uk_tier (tier)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='C2C品类费率'");
+
+query("CREATE TABLE IF NOT EXISTS c2c_items (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    seller_id INT NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    description TEXT,
+    category_tier ENUM('daily','digital','luxury','collectible') NOT NULL DEFAULT 'daily',
+    condition_level ENUM('new','like_new','used') NOT NULL DEFAULT 'used',
+    price_cents INT NOT NULL,
+    deposit_bp INT NOT NULL DEFAULT 10000 COMMENT '发布时费率快照',
+    commission_bp INT NOT NULL DEFAULT 100 COMMENT '发布时费率快照',
+    image_path VARCHAR(255) NOT NULL DEFAULT '',
+    status ENUM('on_sale','locked','sold','off_shelf') NOT NULL DEFAULT 'on_sale',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_status (status),
+    KEY idx_seller (seller_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='C2C闲置商品'");
+
+query("CREATE TABLE IF NOT EXISTS c2c_orders (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    order_no VARCHAR(32) NOT NULL,
+    item_id INT NOT NULL,
+    buyer_id INT NOT NULL,
+    seller_id INT NOT NULL,
+    item_title VARCHAR(120) NOT NULL,
+    item_price_cents INT NOT NULL,
+    shipping_cents INT NOT NULL DEFAULT 0,
+    total_cents INT NOT NULL,
+    deposit_cents INT NOT NULL DEFAULT 0 COMMENT '本单冻结的卖家保证金',
+    commission_bp INT NOT NULL DEFAULT 0,
+    commission_cents INT NOT NULL DEFAULT 0,
+    seller_income_cents INT NOT NULL DEFAULT 0,
+    status ENUM('pending_pay','paid_escrow','shipped','completed','cancelled','disputed','refunded') NOT NULL DEFAULT 'pending_pay',
+    receiver_name VARCHAR(50) NOT NULL DEFAULT '',
+    receiver_phone VARCHAR(20) NOT NULL DEFAULT '',
+    receiver_address VARCHAR(255) NOT NULL DEFAULT '',
+    express_company VARCHAR(50) NOT NULL DEFAULT '',
+    express_no VARCHAR(100) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    paid_at DATETIME NULL DEFAULT NULL,
+    shipped_at DATETIME NULL DEFAULT NULL,
+    completed_at DATETIME NULL DEFAULT NULL,
+    auto_confirm_at DATETIME NULL DEFAULT NULL COMMENT '发货后自动确认收货时间',
+    UNIQUE KEY uk_order_no (order_no),
+    KEY idx_buyer (buyer_id, status),
+    KEY idx_seller (seller_id, status),
+    KEY idx_item (item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='C2C担保订单'");
+
+query("CREATE TABLE IF NOT EXISTS c2c_deposit_entries (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    order_id INT NULL DEFAULT NULL,
+    type ENUM('topup','freeze','unfreeze','forfeit','refund_in','adjust') NOT NULL,
+    amount_cents INT NOT NULL COMMENT '有符号：冻结/罚没为负，充值与释放为正',
+    note VARCHAR(200) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_user (user_id, created_at),
+    KEY idx_order (order_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='C2C保证金流水（余额唯一真相）'");
+
+query("CREATE TABLE IF NOT EXISTS c2c_disputes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL,
+    buyer_id INT NOT NULL,
+    seller_id INT NOT NULL,
+    reason ENUM('not_received','not_as_described','damaged','other') NOT NULL DEFAULT 'other',
+    buyer_claim VARCHAR(1000) NOT NULL DEFAULT '',
+    buyer_evidence VARCHAR(600) NOT NULL DEFAULT '' COMMENT 'JSON数组：证据图路径',
+    seller_reply VARCHAR(1000) NOT NULL DEFAULT '',
+    seller_evidence VARCHAR(600) NOT NULL DEFAULT '',
+    status ENUM('open','seller_replied','resolved_buyer','resolved_seller','resolved_split','closed') NOT NULL DEFAULT 'open',
+    seller_deadline_at DATETIME NOT NULL,
+    verdict ENUM('buyer','seller','split') NULL DEFAULT NULL,
+    refund_cents INT NOT NULL DEFAULT 0,
+    forfeit_cents INT NOT NULL DEFAULT 0,
+    resolution_note VARCHAR(500) NOT NULL DEFAULT '',
+    handled_by INT NULL DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    replied_at DATETIME NULL DEFAULT NULL,
+    resolved_at DATETIME NULL DEFAULT NULL,
+    UNIQUE KEY uk_order (order_id),
+    KEY idx_status (status, seller_deadline_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='C2C争议与举证'");
+
+// 费率种子：佣金 1%/3%/5%/8%，保证金 100%/100%/110%/110%（只插缺失行，不覆盖后台改过的值）
+$c2cSeed = [
+    ['daily', '日用百货', 100, 10000, '低风险薄抽'],
+    ['digital', '数码电子', 300, 10000, '纠纷高发类目'],
+    ['luxury', '轻奢箱包', 500, 11000, '覆盖运费与折旧'],
+    ['collectible', '文玩老物', 800, 11000, '非标品，需人工核验'],
+];
+foreach ($c2cSeed as $s) {
+    query('INSERT IGNORE INTO c2c_commission_rules(tier,label,commission_bp,deposit_bp,note) VALUES(?,?,?,?,?)', $s);
+}
