@@ -3,7 +3,7 @@
 require_once __DIR__.'/lib/c2c.php';
 $itemId = (int)($_GET['id'] ?? 0);
 $item = one('SELECT i.*, u.username FROM c2c_items i LEFT JOIN users u ON u.id=i.seller_id WHERE i.id=?', [$itemId]);
-if (!$item) { page_start('闲置详情'); echo '<section class="card empty">商品不存在或已被删除，<a href="c2c_market.php">回集市看看</a></section>'; page_end(); exit; }
+if (!$item) { page_start('闲置详情'); echo '<section class="card empty">商品不存在或已被删除，<a href="index.php">回集市看看</a></section>'; page_end(); exit; }
 $me = (int)($_SESSION['user_id'] ?? 0);
 $isOwner = $me > 0 && (int)$item['seller_id'] === $me;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $need = c2c_bp($priceCents, (int)$rule['deposit_bp']);
         $msg = '发布成功，已上架闲置集市';
         if (c2c_balance($userId) < $need) $msg .= '；注意：你的保证金 ¥'.money(c2c_balance($userId)).' 低于本商品需冻结的 ¥'.money($need).'，补足前买家无法下单';
-        redirect_to('c2c_market.php', $msg);
+        redirect_to('index.php', $msg);
     } catch (DomainException $e) {
         $_SESSION['notice'] = $e->getMessage();
     }

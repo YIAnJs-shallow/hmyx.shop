@@ -54,9 +54,9 @@ function c2c_order_card($o, $role, $disputes) {
 }
 page_start('我的交易');
 ?>
-<section class="card"><p class="muted">担保流程：买家付款 → 钱在平台 → 卖家发货 → 买家确认 → 平台释放保证金并结算货款（扣佣金）。<a href="c2c_deposit.php">保证金账户</a> · <a href="c2c_market.php">逛集市</a></p></section>
+<section class="card"><p class="muted">担保流程：买家付款 → 钱在平台 → 卖家发货 → 买家确认 → 平台释放保证金并结算货款（扣佣金）。<a href="c2c_deposit.php">保证金账户</a> · <a href="index.php">逛集市</a></p></section>
 <h2>我买到的（<?=count($buying)?>）</h2>
-<?php if (!$buying): ?><section class="card empty">还没买过闲置，<a href="c2c_market.php">去集市看看</a>。</section><?php else: foreach ($buying as $o) c2c_order_card($o, 'buyer', $disputes); endif; ?>
+<?php if (!$buying): ?><section class="card empty">还没买过闲置，<a href="index.php">去集市看看</a>。</section><?php else: foreach ($buying as $o) c2c_order_card($o, 'buyer', $disputes); endif; ?>
 <h2>我卖出的（<?=count($selling)?>）</h2>
 <?php if (!$selling): ?><section class="card empty">还没卖出过东西，<a href="c2c_publish.php">发布一件闲置</a>。</section><?php else: foreach ($selling as $o) c2c_order_card($o, 'seller', $disputes); endif; ?>
 <?php page_end();

@@ -80,7 +80,7 @@ function c2c_order_create($buyerId, $itemId, array $receiver) {
              (int)$item['commission_bp'], $commission, $price - $commission, $name, $phone, $addr]);
         $orderId = (int)$conn->insert_id;
         c2c_ledger($sellerId, $orderId, 'freeze', -$deposit, '订单冻结保证金 '.$orderNo);
-        notify($sellerId, 'c2c_order', '你的闲置被拍下了', $item['title'].' 已被买家拍下，请尽快发货。订单号 '.$orderNo, 'c2c_trade.php');
+        notify($sellerId, 'order', '你的闲置被拍下了', $item['title'].' 已被买家拍下，请尽快发货。订单号 '.$orderNo, 'c2c_trade.php');
         return ['id'=>$orderId, 'order_no'=>$orderNo, 'deposit'=>$deposit, 'commission'=>$commission];
     } finally {
         c2c_release($lockKey);
@@ -93,7 +93,7 @@ function c2c_order_pay($orderId, $buyerId) {
         [(int)$orderId, (int)$buyerId]);
     if ($stmt->affected_rows !== 1) throw new DomainException('订单状态已变化，无法付款');
     $o = c2c_order($orderId);
-    notify((int)$o['seller_id'], 'c2c_order', '买家已付款，钱在平台担保中', '请尽快发货，订单号 '.$o['order_no'], 'c2c_trade.php');
+    notify((int)$o['seller_id'], 'order', '买家已付款，钱在平台担保中', '请尽快发货，订单号 '.$o['order_no'], 'c2c_trade.php');
 }
 
 /** 卖家发货 */
@@ -105,7 +105,7 @@ function c2c_order_ship($orderId, $sellerId, $company, $expressNo) {
         [mb_substr($company,0,50), mb_substr($expressNo,0,100), (int)$orderId, (int)$sellerId]);
     if ($stmt->affected_rows !== 1) throw new DomainException('当前状态不可发货（需买家已付款）');
     $o = c2c_order($orderId);
-    notify((int)$o['buyer_id'], 'c2c_order', '卖家已发货', $company.' '.$expressNo.'；7 天内未确认将自动确认收货。', 'c2c_trade.php');
+    notify((int)$o['buyer_id'], 'order', '卖家已发货', $company.' '.$expressNo.'；7 天内未确认将自动确认收货。', 'c2c_trade.php');
 }
 
 /** 结算：确认收货 / 自动确认 / 裁决支持卖家 共用（只允许从 shipped 进入） */
@@ -117,8 +117,8 @@ function c2c_settle($orderId) {
     if ($stmt->affected_rows !== 1) throw new DomainException('订单当前状态不可确认收货');
     c2c_ledger((int)$order['seller_id'], (int)$orderId, 'unfreeze', (int)$order['deposit_cents'], '交易完成释放保证金 '.$order['order_no']);
     query("UPDATE c2c_items SET status='sold' WHERE id=?", [(int)$order['item_id']]);
-    notify((int)$order['buyer_id'], 'c2c_order', '交易完成', '订单 '.$order['order_no'].' 已确认收货，感谢使用担保交易。', 'c2c_trade.php');
-    notify((int)$order['seller_id'], 'c2c_order', '货款已结算', '平台佣金 '.money((int)$order['commission_cents']).'，实收 '.money((int)$order['seller_income_cents']).'。', 'c2c_trade.php');
+    notify((int)$order['buyer_id'], 'order', '交易完成', '订单 '.$order['order_no'].' 已确认收货，感谢使用担保交易。', 'c2c_trade.php');
+    notify((int)$order['seller_id'], 'order', '货款已结算', '平台佣金 '.money((int)$order['commission_cents']).'，实收 '.money((int)$order['seller_income_cents']).'。', 'c2c_trade.php');
     return $order;
 }
 
@@ -154,7 +154,7 @@ function c2c_dispute_open($orderId, $buyerId, $reason, $claim, array $evidence =
     query('INSERT INTO c2c_disputes(order_id,buyer_id,seller_id,reason,buyer_claim,buyer_evidence,seller_deadline_at) VALUES(?,?,?,?,?,?,DATE_ADD(NOW(), INTERVAL 48 HOUR))',
         [(int)$orderId, (int)$buyerId, (int)$order['seller_id'], $reason, mb_substr($claim,0,1000), json_encode($evidence, JSON_UNESCAPED_UNICODE)]);
     $disputeId = (int)$conn->insert_id;
-    notify((int)$order['seller_id'], 'c2c_dispute', '买家发起争议，请 48 小时内申辩', $claim, 'c2c_dispute.php?id='.$disputeId);
+    notify((int)$order['seller_id'], 'order', '买家发起争议，请 48 小时内申辩', $claim, 'c2c_dispute.php?id='.$disputeId);
     return $disputeId;
 }
 
@@ -208,8 +208,8 @@ function c2c_dispute_resolve($disputeId, $adminId, $verdict, $note, $splitCents 
         [$resolvedStatus, $verdict, $verdict === 'buyer' ? $total : ($verdict === 'split' ? $splitCents : 0),
          $verdict === 'buyer' ? $deposit : ($verdict === 'split' ? $splitCents : 0),
          mb_substr($note,0,500), (int)$adminId, (int)$disputeId]);
-    notify((int)$order['buyer_id'], 'c2c_dispute', '争议已裁决', $note, 'c2c_dispute.php?id='.(int)$disputeId);
-    notify((int)$order['seller_id'], 'c2c_dispute', '争议已裁决', $note, 'c2c_dispute.php?id='.(int)$disputeId);
+    notify((int)$order['buyer_id'], 'order', '争议已裁决', $note, 'c2c_dispute.php?id='.(int)$disputeId);
+    notify((int)$order['seller_id'], 'order', '争议已裁决', $note, 'c2c_dispute.php?id='.(int)$disputeId);
     return ['verdict'=>$verdict, 'refund'=>$verdict === 'buyer' ? $total : $splitCents, 'forfeit'=>$verdict === 'buyer' ? $deposit : $splitCents];
 }
 

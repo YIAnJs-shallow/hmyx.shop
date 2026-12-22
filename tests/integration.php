@@ -537,7 +537,7 @@ function render_home(array $get) {
     global $conn;
     $backup = $_GET; $_GET = $get;
     ob_start();
-    include __DIR__.'/../index.php';
+    include __DIR__.'/../mall.php';
     $html = ob_get_clean();
     $_GET = $backup;
     return $html;
@@ -1169,7 +1169,7 @@ function render_index_page(array $session) {
     $backupGet=$_GET; $backupSession=$_SESSION; $backupMethod=$_SERVER['REQUEST_METHOD'] ?? null;
     $_SESSION=$session; $_GET=[]; $_SERVER['REQUEST_METHOD']='GET';
     ob_start();
-    include __DIR__.'/../index.php';
+    include __DIR__.'/../mall.php';
     $html=ob_get_clean();
     $_GET=$backupGet; $_SESSION=$backupSession;
     if ($backupMethod===null) unset($_SERVER['REQUEST_METHOD']); else $_SERVER['REQUEST_METHOD']=$backupMethod;
@@ -1596,7 +1596,7 @@ check((int)one('SELECT seckill_price_cents FROM seckill_items WHERE id=?', [$skI
 admin_toggle_seckill($skId); // 编辑不改状态位，恢复上架供首页楼层渲染断言
 $skHomeSess = $_SESSION; $skIdxMethod = $_SERVER['REQUEST_METHOD'] ?? null; $skIdxGet = $_GET;
 $_SESSION = ['user_id' => $skAdminId, 'role' => 'user']; $_GET = []; $_SERVER['REQUEST_METHOD'] = 'GET';
-ob_start(); include __DIR__ . '/../index.php'; $skHomeHtml = ob_get_clean();
+ob_start(); include __DIR__ . '/../mall.php'; $skHomeHtml = ob_get_clean();
 $_GET = $skIdxGet; $_SESSION = $skHomeSess;
 if ($skIdxMethod === null) unset($_SERVER['REQUEST_METHOD']); else $_SERVER['REQUEST_METHOD'] = $skIdxMethod;
 check(strpos($skHomeHtml, 'sk-floor') !== false && strpos($skHomeHtml, 'sk-countdown') !== false && strpos($skHomeHtml, '已抢') !== false, 'home renders seckill floor with countdown and progress');
@@ -2073,6 +2073,12 @@ $asRow2 = one('SELECT status,out_request_no,attempt_count FROM after_sale_reques
 check($asRow2['attempt_count'] === 2 && $asRow2['out_request_no'] === $asRow1['out_request_no'], 'after-sale retry reuses out_request_no and bumps attempt_count');
 check(strpos((string)file_get_contents(__DIR__.'/../scripts/cron_refund_reconcile.php'), 'after_sale_requests') !== false, 'reconcile cron also scans after-sale refunds');
 check(after_sale_status_name('refund_failed') === '渠道退款失败，可重试', 'after-sale status label covers channel failure');
+// ===== 首页分工（2026-12-22 用户拍板）：首页=闲置集市，原 B2C 商城整体迁到 mall.php =====
+check(strpos(file_get_contents(__DIR__.'/../index.php'), 'c2c_detail.php') !== false && strpos(file_get_contents(__DIR__.'/../index.php'), '担保交易三步走') !== false, 'homepage renders the c2c marketplace');
+check(strpos(file_get_contents(__DIR__.'/../mall.php'), "view_render('index'") !== false && strpos(file_get_contents(__DIR__.'/../mall.php'), 'lib/view.php') !== false, 'legacy b2c homepage moved intact to mall.php');
+check(strpos(file_get_contents(__DIR__.'/../lib/render.php'), 'href="mall.php"') !== false && strpos(file_get_contents(__DIR__.'/../lib/render.php'), 'href="c2c_publish.php"') !== false, 'nav exposes marketplace home, mall and publish entries');
+check(strpos(file_get_contents(__DIR__.'/../product_list.php'), "require_once __DIR__ . '/lib/shop.php'") !== false, 'merchant product page loads shared lib so low_stock_threshold exists');
+
 // ===== C2C 闲置担保交易（2026-12-22）：费率、账本、状态机、越权、裁决、自动确认 =====
 require_once __DIR__.'/../lib/c2c.php';
 check((int)one('SELECT COUNT(*) AS n FROM c2c_commission_rules')['n'] === 4, 'c2c commission rules seeded with 4 tiers');

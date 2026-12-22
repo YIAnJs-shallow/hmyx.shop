@@ -267,3 +267,10 @@ a:focus-visible,button:focus-visible{outline:2px solid #60a5fa;outline-offset:2p
   .c2c-market-search .search-select{flex:1 1 28%}
   .c2c-market-search .search-btn{flex:0 0 auto}
 }
+
+/* 首页集市 hero（2026-12-22 首页改为集市） */
+.c2c-hero h2{margin:2px 0 8px}
+.c2c-hero-cta{margin:12px 0;display:flex;gap:8px;flex-wrap:wrap}
+.c2c-trust{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 10px}
+.c2c-trust span{background:rgba(120,200,255,.12);border:1px solid rgba(120,200,255,.28);border-radius:999px;padding:4px 10px;font-size:.82rem}
+.tag-pill.active{background:#2563eb;color:#fff}

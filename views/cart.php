@@ -5,7 +5,7 @@
  * @var int $cartTotal
  * @var array|null $hint
  */
-if (!$items) echo '<div class="card empty">购物车还是空的，<a href="index.php">去选购商品</a></div>';
+if (!$items) echo '<div class="card empty">购物车还是空的，<a href="mall.php">去选购商品</a></div>';
 if ($hint): ?>
 <section class="card coupon-hint">
 <?php if ($hint['met']): ?>

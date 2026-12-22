@@ -36,7 +36,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= h(setting('site_name')) ?> - <?= h(setting('site_slogan')) ?></title>
     <!-- shop.css 提供推荐板块的卡片类名；style.css 在后以保持整页现有观感 -->
-    <link rel="stylesheet" href="css/shop.css?v=21">
+    <link rel="stylesheet" href="css/shop.css?v=22">
     <link rel="stylesheet" href="css/style.css?v=10">
     <link rel="stylesheet" href="css/user_menu.css?v=2">
     <!-- 深空星空皮肤：全屏极光画布（2026-12-17 与登录页统一） -->
@@ -54,7 +54,7 @@
                 <!-- 购物车 -->
                 <li>
                     <?php if ($is_logged_in): ?>
-                        <a href="cart.php">🛒 购物车</a><a href="favorites.php">我的收藏</a><a href="my_orders.php">我的订单</a>
+                        <a href="index.php">首页</a><a href="mall.php">商城</a><a href="cart.php">🛒 购物车</a><a href="favorites.php">我的收藏</a><a href="my_orders.php">我的订单</a>
                     <?php else: ?>
                         <a href="javascript:void(0);" onclick="alert('请先登录账号！'); location.href='user_login.php';">🛒 购物车</a>
                     <?php endif; ?>
@@ -88,7 +88,7 @@
         <div class="hero-inner">
             <h1 class="hero-brand"><?= h(setting('site_name')) ?> · <?= h(setting('site_slogan')) ?></h1>
             <div class="search-bar-container" style="position: relative;">
-            <form action="index.php" method="GET" class="search-form">
+            <form action="mall.php" method="GET" class="search-form">
                 <!-- 唯一一行：关键词 + 拍照搜同款 + 搜索（2026-12-18 首页改版：去掉"全部分类""综合"两个下拉，分类下移到结果区） -->
                 <div class="sf-main">
                     <a href="search_image.php" class="sf-cam" title="拍照搜同款：上传照片找相似商品" aria-label="拍照搜同款">📷</a>
@@ -113,7 +113,7 @@
                             <?php endforeach; ?>
                         <?php endforeach; ?>
                     </select>
-                    <a href="index.php" class="reset-btn">重置条件</a>
+                    <a href="mall.php" class="reset-btn">重置条件</a>
                 </div>
                 <?php endif; ?>
             </form>
@@ -125,7 +125,7 @@
     <!-- 滚动跟随固定搜索条：下滚超过 hero 底边后淡入（JS 同步主表单当前值） -->
     <div class="search-fixed-bar" id="search-fixed-bar">
         <div class="sf-inner">
-            <form action="index.php" method="GET" class="search-form" style="flex:1;display:flex;gap:10px;">
+            <form action="mall.php" method="GET" class="search-form" style="flex:1;display:flex;gap:10px;">
                 <input type="text" name="keyword" class="search-input" autocomplete="off" placeholder="🔍 搜索商品..." value="<?= h($keyword) ?>">
                 <input type="hidden" name="category_id" value="<?= (int)$category_id ?>">
                 <input type="hidden" name="sort" value="<?= h($sort) ?>">
@@ -151,10 +151,10 @@
         <?php $cnIcons = [1 => '📱', 2 => '👗', 3 => '🏠', 4 => '💄']; ?>
         <?php foreach ($categories as $main_id => $main_cat): ?>
         <div class="cn-item">
-            <a href="index.php?category_id=<?= (int)$main_id ?>"><span class="cn-icon"><?= $cnIcons[(int)$main_id] ?? '🛍️' ?></span><?= h($main_cat['name']) ?><span class="cn-arrow">›</span></a>
+            <a href="mall.php?category_id=<?= (int)$main_id ?>"><span class="cn-icon"><?= $cnIcons[(int)$main_id] ?? '🛍️' ?></span><?= h($main_cat['name']) ?><span class="cn-arrow">›</span></a>
             <div class="cn-panel">
                 <?php foreach ($main_cat['subs'] as $sub): ?>
-                <a href="index.php?category_id=<?= (int)$sub['id'] ?>"><?= h($sub['name']) ?></a>
+                <a href="mall.php?category_id=<?= (int)$sub['id'] ?>"><?= h($sub['name']) ?></a>
                 <?php endforeach; ?>
             </div>
         </div>
@@ -167,15 +167,15 @@
             <?php if (!empty($hot_searches)): ?>
                 <span style="font-weight:700;color:#94a3b8;">🔥 热门搜索：</span>
                 <?php foreach ($hot_searches as $hs): ?>
-                    <a href="index.php?keyword=<?= urlencode($hs['keyword']); ?>" style="color:#2563eb;text-decoration:none;background:#eff6ff;border-radius:999px;padding:2px 12px;"><?= h($hs['keyword']); ?></a>
+                    <a href="mall.php?keyword=<?= urlencode($hs['keyword']); ?>" style="color:#2563eb;text-decoration:none;background:#eff6ff;border-radius:999px;padding:2px 12px;"><?= h($hs['keyword']); ?></a>
                 <?php endforeach; ?>
             <?php endif; ?>
             <?php if (!empty($my_searches)): ?>
                 <span style="font-weight:700;color:#94a3b8;">🕘 我的搜索：</span>
                 <?php foreach ($my_searches as $ms): ?>
-                    <a href="index.php?keyword=<?= urlencode($ms['keyword']); ?>" style="color:#94a3b8;text-decoration:none;background:#f1f5f9;border-radius:999px;padding:2px 12px;"><?= h($ms['keyword']); ?></a>
+                    <a href="mall.php?keyword=<?= urlencode($ms['keyword']); ?>" style="color:#94a3b8;text-decoration:none;background:#f1f5f9;border-radius:999px;padding:2px 12px;"><?= h($ms['keyword']); ?></a>
                 <?php endforeach; ?>
-                <form method="post" action="index.php" style="display:inline;margin-left:4px;"><?= csrf_field(); ?><input type="hidden" name="action" value="clear_search_history"><button type="submit" style="border:none;background:none;color:#dc2626;cursor:pointer;font-size:.85rem;text-decoration:underline;padding:0;">清空我的搜索记录</button></form>
+                <form method="post" action="mall.php" style="display:inline;margin-left:4px;"><?= csrf_field(); ?><input type="hidden" name="action" value="clear_search_history"><button type="submit" style="border:none;background:none;color:#dc2626;cursor:pointer;font-size:.85rem;text-decoration:underline;padding:0;">清空我的搜索记录</button></form>
             <?php endif; ?>
         </div>
         <?php endif; ?>
@@ -206,7 +206,7 @@
             <?php endif; ?>
 
             <span class="fr-label">价格：</span>
-            <form action="index.php" method="GET" class="fr-price" style="display:inline-flex;align-items:center;gap:6px;">
+            <form action="mall.php" method="GET" class="fr-price" style="display:inline-flex;align-items:center;gap:6px;">
                 <input type="hidden" name="keyword" value="<?= h($keyword) ?>">
                 <input type="hidden" name="category_id" value="<?= (int)$category_id ?>">
                 <input type="hidden" name="brand" value="<?= h($brand) ?>">

@@ -24,6 +24,6 @@ page_start('担保交易怎么玩');
 <p>真实上线时由持牌支付机构冻结与分账，平台不经手用户资金（本演示版用内部账本模拟同样的规则）。</p>
 <h3>不能卖什么</h3>
 <p>枪支弹药、管制刀具、药品、活体动物、证件票据、盗版制品、文物。违反直接下架并罚没保证金。</p>
-<p><a class="button" href="c2c_market.php">去集市逛逛</a> <a class="button" href="c2c_publish.php">发布闲置</a></p>
+<p><a class="button" href="index.php">去集市逛逛</a> <a class="button" href="c2c_publish.php">发布闲置</a></p>
 </section>
 <?php page_end();

@@ -1,5 +1,8 @@
 <?php
 require_once __DIR__ . '/lib/security.php';
+// 本页是早期独立页，只 require 了 security+db；库存阈值(low_stock_threshold)与 redirect_to 都在 lib/ 里，
+// 缺聚合入口会在“有商品”时第一行就 Call to undefined function 直接 500（2026-12-22 修）
+require_once __DIR__ . '/lib/shop.php';
 
 require_once 'config/db.php';
 if (($_SESSION['role'] ?? '') === 'admin') { header('Location: admin/login.php', true, 303); exit; }
@@ -352,7 +355,7 @@ foreach ($products as $p) {
                                 </button>
                             <?php endif; ?>
                             <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteProduct(<?= $p['id'] ?>)">
-                                <i class="bi bi-trash"></i> 下架
+                                <i class="bi bi-trash"></i> 删除
                             </button>
                         </div>
                     </div>
@@ -389,9 +392,9 @@ function refreshStats() {
     if (offEl) offEl.innerText = off;
 }
 
-// AJAX 无刷新下架
+// AJAX 无刷新删除（按钮文案原误写为“下架”，与上面的上下架切换撞名）
 function deleteProduct(productId) {
-    if (!confirm('确定要下架这个商品吗？下架后不可恢复！')) {
+    if (!confirm('确定删除这个商品吗？删除后不可恢复！')) {
         return;
     }
 
